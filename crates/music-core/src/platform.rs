@@ -1,6 +1,6 @@
 //! 平台抽象。
 //!
-//! 每家平台实现同一个 trait，上层（matcher / cli / 将来的 gpui 界面）
+//! 每家平台实现同一个 trait，上层（music-service / cli / 将来的 gpui 界面）
 //! 只依赖这个 trait，不关心底层是网页版还是社区接口。
 
 use crate::model::{
@@ -507,6 +507,28 @@ pub trait Platform: Send + Sync {
         Err(PlatformError::NotImplemented {
             platform: self.id(),
             feature: "电台曲目",
+        })
+    }
+
+    /// 长音频 / 播客列表。与音乐电台是两套 ID 体系，不能混用。
+    async fn podcasts(&self, limit: usize) -> Result<Vec<Radio>, PlatformError> {
+        let _ = limit;
+        Err(PlatformError::NotImplemented {
+            platform: self.id(),
+            feature: "长音频列表",
+        })
+    }
+
+    /// 长音频 / 播客节目列表。`podcast_id` 是长音频专辑 ID。
+    async fn podcast_tracks(
+        &self,
+        podcast_id: &str,
+        limit: usize,
+    ) -> Result<Vec<Track>, PlatformError> {
+        let _ = (podcast_id, limit);
+        Err(PlatformError::NotImplemented {
+            platform: self.id(),
+            feature: "长音频节目",
         })
     }
 
