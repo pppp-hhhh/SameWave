@@ -1,0 +1,54 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/music-core",
+    "crates/music-adapter",
+    "crates/music-matcher",
+    "crates/music-player",
+    "crates/music-service",
+    "crates/music-store",
+    "crates/music-local",
+    "crates/music-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+license = "MIT"
+
+[workspace.dependencies]
+anyhow = "1"
+thiserror = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+async-trait = "0.1"
+clap = { version = "4", features = ["derive"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+regex = "1"
+futures = "0.3"
+rand = "0.8"
+rpassword = "7"
+lofty = "0.21"
+walkdir = "2"
+reqwest = { version = "0.12", default-features = false, features = [
+    "blocking",
+    "json",
+    "rustls-tls",
+] }
+ratatui = "0.29"
+crossterm = "0.28"
+qrcode = { version = "0.14", default-features = false }
+image = { version = "0.24.9", default-features = false, features = ["png", "jpeg"] }
+rqrr = { version = "0.10.1", default-features = false }
+rodio = { version = "0.19", default-features = false, features = ["symphonia-all"] }
+
+music-core = { path = "crates/music-core" }
+music-adapter = { path = "crates/music-adapter" }
+music-matcher = { path = "crates/music-matcher" }
+music-player = { path = "crates/music-player" }
+music-service = { path = "crates/music-service" }
+music-store = { path = "crates/music-store" }
+music-local = { path = "crates/music-local" }

@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="dsh-design" content="desktop">
+<title>通勤歌单 · 合源</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<style>
+.content{flex:1;min-height:0;overflow-y:auto;padding:16px 24px 20px}
+
+/* ---------- 歌单头 ---------- */
+.pl-head{display:flex;gap:18px;margin-bottom:14px}
+.pl-cover-lg{
+  position:relative;width:148px;height:148px;border-radius:14px;flex:none;overflow:hidden;
+  background:linear-gradient(150deg,var(--c1,#6E6480),var(--c2,#2A2438));
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),0 10px 24px -12px rgba(16,21,28,.4);
+}
+.pl-cover-lg .glyph{position:absolute;inset:0;display:grid;place-items:center;font:600 56px var(--font);color:rgba(255,255,255,.22)}
+.pl-cover-lg .plat{
+  position:absolute;top:7px;right:7px;font-size:11px;font-weight:600;color:#fff;
+  background:rgba(210,80,63,.86);border-radius:4px;padding:1px 6px;backdrop-filter:blur(4px);
+}
+.pl-info{min-width:0;display:flex;flex-direction:column;gap:7px}
+.pl-kicker{display:flex;align-items:center;gap:8px}
+.src-chip{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)}
+.src-chip .d{width:7px;height:7px;border-radius:50%;background:var(--netease)}
+.write-badge{
+  display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:999px;
+  font-size:11px;color:var(--ok);background:rgba(31,107,68,.08);border:1px solid rgba(31,107,68,.22);
+}
+.write-badge .ic{width:11px;height:11px}
+.pl-info h1{margin:0;font:600 24px/1.2 var(--font);letter-spacing:-.02em}
+.pl-by{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted)}
+.avatar.sm{width:20px;height:20px;font:600 11px/20px var(--font);margin-left:0}
+.pl-by .tag{font-size:11px;color:var(--faint);border:1px solid rgba(16,21,28,.12);border-radius:4px;padding:0 5px;line-height:16px}
+.pl-stats{font-size:11px;color:var(--faint)}
+.pl-stats b{color:var(--primary-ink);font-weight:600}
+.pl-actions{display:flex;align-items:center;gap:8px;margin-top:2px}
+.btn-primary{
+  height:32px;padding:0 14px;border-radius:9px;display:inline-flex;align-items:center;gap:7px;
+  font-size:13px;font-weight:600;color:#fff;background:var(--primary);
+  box-shadow:0 8px 18px -6px rgba(204,69,32,.55);transition:transform var(--dur) var(--ease);
+}
+.btn-primary:hover{transform:scale(1.03)}
+.btn-primary .ic{width:14px;height:14px}
+.ghost .ic{width:14px;height:14px}
+
+/* ---------- 工具行 ---------- */
+.toolbar{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.mini-search{
+  display:flex;align-items:center;gap:7px;height:28px;width:220px;padding:0 9px;
+  background:rgba(255,255,255,.5);border:1px solid rgba(16,21,28,.12);border-radius:8px;
+}
+.mini-search .ic{width:13px;height:13px;color:var(--faint);flex:none}
+.mini-search input{flex:1;min-width:0;align-self:stretch;background:none;border:0;outline:none;font:12px/20px var(--font);color:var(--text)}
+.mini-search input::placeholder{color:var(--faint)}
+.toolbar .sp{flex:1}
+
+/* ---------- 表格（与搜索屏同语义） ---------- */
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 248px;gap:18px;align-items:start}
+.results{
+  background:rgba(255,255,255,.68);
+  -webkit-backdrop-filter:blur(16px) saturate(150%);backdrop-filter:blur(16px) saturate(150%);
+  border:1px solid rgba(255,255,255,.72);border-radius:var(--r-card);
+  box-shadow:var(--shadow-sm);overflow:hidden;
+}
+.rhead,.rrow{display:grid;grid-template-columns:28px minmax(0,1fr) 148px 96px 54px;gap:12px;align-items:center;padding:0 14px}
+.rhead{height:30px;font-size:11px;color:var(--faint);border-bottom:1px solid rgba(16,21,28,.06);background:rgba(255,255,255,.4)}
+.rrow{height:52px;cursor:pointer;position:relative;transition:background var(--dur) var(--ease)}
+.rrow + .rrow{border-top:1px solid rgba(16,21,28,.05)}
+.rrow:hover{background:#fff}
+.rrow.is-active{background:#fff}
+.rrow.is-active::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:2px;border-radius:2px;background:var(--primary)}
+.idx{font-size:11px;color:var(--faint);text-align:center;font-variant-numeric:tabular-nums}
+.song{display:flex;align-items:center;gap:10px;min-width:0}
+.cov{
+  width:36px;height:36px;border-radius:7px;flex:none;display:grid;place-items:center;
+  font:600 12px var(--font);color:rgba(255,255,255,.94);
+  background:linear-gradient(150deg,var(--c1,#8FA1B4),var(--c2,#4E5C6B));
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),0 1px 3px rgba(16,21,28,.14);
+}
+.song .txt{min-width:0}
+.song .t{display:flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.song .t.is-playing{color:var(--primary-ink);font-weight:600}
+.song .a{font-size:11px;color:var(--faint);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag-swap{
+  font-size:11px;font-weight:500;line-height:16px;padding:0 5px;border-radius:4px;flex:none;
+  color:var(--primary-ink);background:var(--primary-soft);border:1px solid rgba(204,69,32,.16);
+}
+.eq{display:flex;align-items:flex-end;gap:2px;width:13px;height:13px;flex:none}
+.eq i{flex:1;background:var(--primary);border-radius:1px}
+.eq i:nth-child(1){height:55%}
+.eq i:nth-child(2){height:100%}
+.eq i:nth-child(3){height:38%}
+.album{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plats{display:flex;gap:3px}
+.plats i{
+  width:18px;height:18px;border-radius:4px;display:grid;place-items:center;
+  font:600 11px/1 var(--font);font-style:normal;
+  color:var(--faint);background:rgba(16,21,28,.06);border:1px solid rgba(16,21,28,.10);
+}
+.plats i.on{color:#fff;border-color:transparent}
+.plats i.on.p1{background:var(--netease)}
+.plats i.on.p2{background:var(--kugou)}
+.plats i.on.p3{background:var(--qq)}
+.dur{font-size:11px;color:var(--faint);text-align:right}
+.tfoot{height:36px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:11px;color:var(--faint);border-top:1px solid rgba(16,21,28,.06)}
+.tfoot button{color:var(--primary-ink);font-size:11px;font-weight:500;height:24px;padding:0 6px;border-radius:6px}
+.tfoot button:hover{background:var(--primary-soft)}
+
+/* ---------- 右卡 ---------- */
+.side-cards{display:flex;flex-direction:column;gap:12px}
+.card{
+  background:rgba(255,255,255,.68);
+  -webkit-backdrop-filter:blur(16px) saturate(150%);backdrop-filter:blur(16px) saturate(150%);
+  border:1px solid rgba(255,255,255,.72);border-radius:var(--r-card);
+  box-shadow:var(--shadow-sm);padding:12px 13px 13px;
+}
+.card h3{margin:0 0 9px;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:space-between}
+.card h3 em{font-size:11px;font-style:normal;color:var(--faint);font-weight:400}
+.pt{display:flex;align-items:center;gap:8px;height:28px;font-size:12px}
+.pt .d{width:7px;height:7px;border-radius:50%;flex:none}
+.pt .nm{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pt .st{font-size:11px;color:var(--faint)}
+.pt .st.ok{color:var(--ok);font-weight:500}
+.card .sum{
+  margin-top:9px;padding-top:9px;border-top:1px solid rgba(16,21,28,.08);
+  font-size:11px;color:var(--faint);display:flex;justify-content:space-between;align-items:center;
+}
+.card .sum b{color:var(--primary-ink);font-weight:600}
+.miss{display:flex;align-items:center;gap:7px;height:26px;font-size:11px;color:var(--muted)}
+.miss .d{width:6px;height:6px;border-radius:50%;background:rgba(16,21,28,.2);flex:none}
+.miss .why{margin-left:auto;color:var(--faint)}
+.btn-small{
+  margin-top:10px;width:100%;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;gap:6px;
+  font-size:12px;font-weight:600;color:#fff;background:var(--primary);
+  box-shadow:0 6px 14px -6px rgba(204,69,32,.5);transition:transform var(--dur) var(--ease);
+}
+.btn-small:hover{transform:scale(1.02)}
+.btn-small .ic{width:13px;height:13px}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <img class="mark" src="assets/app-icon.png" alt="合源" width="26" height="26">
+      <span><b>合源</b><small>HEYUAN PLAYER</small></span>
+    </div>
+    <nav class="nav">
+      <a href="home.html"><svg class="ic"><use href="icons.svg#i-home"/></svg>推荐</a>
+      <a href="search.html"><svg class="ic"><use href="icons.svg#i-search"/></svg>搜索</a>
+      <a href="#"><svg class="ic"><use href="icons.svg#i-compass"/></svg>发现</a>
+      <a href="#"><svg class="ic"><use href="icons.svg#i-library"/></svg>我的歌单<span class="num">12</span></a>
+      <a href="#"><svg class="ic"><use href="icons.svg#i-disc"/></svg>本地音乐</a>
+    </nav>
+    <div class="sec">我的</div>
+    <nav class="nav">
+      <a href="#"><svg class="ic"><use href="icons.svg#i-heart"/></svg>我喜欢的音乐<span class="num">207</span></a>
+      <a href="#"><svg class="ic"><use href="icons.svg#i-clock"/></svg>最近播放</a>
+      <a href="#"><svg class="ic"><use href="icons.svg#i-swap"/></svg>换源记录</a>
+    </nav>
+    <div class="sec">创建的歌单</div>
+    <nav class="nav">
+      <a class="is-active" href="#"><span class="pl-dot" style="background:#C6B6D8"></span>通勤歌单<span class="num">32</span></a>
+      <a href="#"><span class="pl-dot" style="background:#B8CBE0"></span>华语经典<span class="num">128</span></a>
+      <a href="#"><span class="pl-dot" style="background:#C6DCC0"></span>深夜电台<span class="num">24</span></a>
+    </nav>
+    <div class="side-gap"></div>
+    <div class="sec">平台账号</div>
+    <nav class="nav">
+      <a href="#"><span class="pl-dot" style="background:var(--netease)"></span>网易云音乐<span class="num">VIP</span></a>
+      <a href="#"><span class="pl-dot" style="background:var(--kugou)"></span>酷狗音乐<span class="num">已登录</span></a>
+      <a href="#"><span class="pl-dot" style="background:#C3CDD7"></span>QQ 音乐<span class="num">未登录</span></a>
+    </nav>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="search">
+        <svg class="ic"><use href="icons.svg#i-search"/></svg>
+        <input placeholder="搜索歌曲、专辑、歌手" aria-label="搜索">
+        <span class="kbd">⌘K</span>
+      </div>
+      <div class="tb-right">
+        <button class="ghost" title="设置"><svg class="ic"><use href="icons.svg#i-settings"/></svg>设置</button>
+        <span class="avatar">林</span>
+      </div>
+    </header>
+
+    <div class="content">
+      <!-- 歌单头 -->
+      <div class="pl-head">
+        <div class="pl-cover-lg" style="--c1:#6E6480;--c2:#2A2438">
+          <span class="glyph">通</span><span class="plat">网易</span>
+        </div>
+        <div class="pl-info">
+          <div class="pl-kicker">
+            <span class="src-chip"><span class="d"></span>网易云歌单</span>
+            <span class="write-badge"><svg class="ic"><use href="icons.svg#i-check"/></svg>可写 · 增删 / 排序</span>
+          </div>
+          <h1>通勤歌单</h1>
+          <div class="pl-by">
+            <span class="avatar sm">林</span>林鹏辉 · 2023-04 创建
+            <span class="tag">通勤</span><span class="tag">华语</span><span class="tag">反复循环</span>
+          </div>
+          <div class="pl-stats">32 首 · 2 小时 14 分 · 1.28 万播放 · 其中 <b>6 首</b> 在本平台无版权</div>
+          <div class="pl-actions">
+            <button class="btn-primary"><svg class="ic"><use href="icons.svg#i-play"/></svg>播放全部</button>
+            <button class="ghost"><svg class="ic"><use href="icons.svg#i-heart"/></svg>收藏 1.2k</button>
+            <button class="ghost"><svg class="ic"><use href="icons.svg#i-swap"/></svg>迁移到…</button>
+            <button class="ghost" title="更多"><svg class="ic"><use href="icons.svg#i-more"/></svg></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 工具行 -->
+      <div class="toolbar">
+        <div class="mini-search">
+          <svg class="ic"><use href="icons.svg#i-search"/></svg>
+          <input placeholder="在歌单内搜索" aria-label="在歌单内搜索">
+        </div>
+        <span class="sp"></span>
+        <button class="ghost">默认排序<svg class="ic"><use href="icons.svg#i-chevron-down"/></svg></button>
+        <button class="ghost">批量管理</button>
+      </div>
+
+      <div class="layout">
+        <!-- 曲目表 -->
+        <div class="results">
+          <div class="rhead"><span></span><span>单曲 / 歌手</span><span>专辑</span><span>平台可播</span><span style="text-align:right">时长</span></div>
+
+          <div class="rrow is-active">
+            <span class="idx">1</span>
+            <div class="song">
+              <span class="cov" style="--c1:#9B8AA6;--c2:#584A61">晴</span>
+              <span class="txt">
+                <span class="t is-playing"><span class="eq"><i></i><i></i><i></i></span>晴天<span class="tag-swap">已换源 · 酷狗</span></span>
+                <span class="a">周杰伦</span>
+              </span>
+            </div>
+            <span class="album">叶惠美</span>
+            <span class="plats"><i>网</i><i class="on p2">酷</i><i>Q</i></span>
+            <span class="dur">04:29</span>
+          </div>
+
+          <div class="rrow">
+            <span class="idx">2</span>
+            <div class="song">
+              <span class="cov" style="--c1:#8FA598;--c2:#4B5A51">稻</span>
+              <span class="txt"><span class="t">稻香</span><span class="a">周杰伦</span></span>
+            </div>
+            <span class="album">魔杰座</span>
+            <span class="plats"><i class="on p1">网</i><i class="on p2">酷</i><i>Q</i></span>
+            <span class="dur">03:43</span>
+          </div>
+
+          <div class="rrow">
+            <span class="idx">3</span>
+            <div class="song">
+              <span class="cov" style="--c1:#B79A94;--c2:#6A504B">起</span>
+              <span class="txt"><span class="t">起风了</span><span class="a">买辣椒也用券</span></span>
+            </div>
+            <span class="album">起风了</span>
+            <span class="plats"><i class="on p1">网</i><i class="on p2">酷</i><i class="on p3">Q</i></span>
+            <span class="dur">05:11</span>
+          </div>
+
+          <div class="rrow">
+            <span class="idx">4</span>
+            <div class="song">
+              <span class="cov" style="--c1:#8D9BB0;--c2:#4A5668">夜</span>
+              <span class="txt"><span class="t">夜曲</span><span class="a">周杰伦</span></span>
+            </div>
+            <span class="album">十一月的萧邦</span>
+            <span class="plats"><i>网</i><i class="on p2">酷</i><i class="on p3">Q</i></span>
+            <span class="dur">03:48</span>
+          </div>
+
+          <div class="rrow">
+            <span class="idx">5</span>
+            <div class="song">
+              <span class="cov" style="--c1:#B0A48C;--c2:#615846">一</span>
+              <span class="txt"><span class="t">一路向北</span><span class="a">周杰伦</span></span>
+            </div>
+            <span class="album">头文字D 原声带</span>
+            <span class="plats"><i class="on p1">网</i><i>酷</i><i class="on p3">Q</i></span>
+            <span class="dur">04:04</span>
+          </div>
+
+          <div class="rrow">
+            <span class="idx">6</span>
+            <div class="song">
+              <span class="cov" style="--c1:#A79CB8;--c2:#5C5468">兰</span>
+              <span class="txt"><span class="t">兰亭序</span><span class="a">周杰伦</span></span>
+            </div>
+            <span class="album">魔杰座</span>
+            <span class="plats"><i>网</i><i class="on p2">酷</i><i>Q</i></span>
+            <span class="dur">04:13</span>
+          </div>
+
+          <div class="rrow">
+            <span class="idx">7</span>
+            <div class="song">
+              <span class="cov" style="--c1:#94A9A0;--c2:#4E5E56">搁</span>
+              <span class="txt"><span class="t">搁浅</span><span class="a">周杰伦</span></span>
+            </div>
+            <span class="album">七里香</span>
+            <span class="plats"><i class="on p1">网</i><i class="on p2">酷</i><i>Q</i></span>
+            <span class="dur">03:58</span>
+          </div>
+
+          <div class="rrow">
+            <span class="idx">8</span>
+            <div class="song">
+              <span class="cov" style="--c1:#8E9AAD;--c2:#4A545F">不</span>
+              <span class="txt"><span class="t">不能说的秘密</span><span class="a">周杰伦</span></span>
+            </div>
+            <span class="album">不能说的秘密 原声带</span>
+            <span class="plats"><i>网</i><i>酷</i><i class="on p3">Q</i></span>
+            <span class="dur">04:56</span>
+          </div>
+
+          <div class="tfoot">已显示 8 / 32 首<button>展开全部</button></div>
+        </div>
+
+        <!-- 右卡：权限 + 迁移 -->
+        <aside class="side-cards">
+          <div class="card">
+            <h3>歌单权限<em>按来源平台</em></h3>
+            <div class="pt"><span class="d" style="background:var(--netease)"></span><span class="nm">网易云音乐</span><span class="st ok">可写</span></div>
+            <div class="pt"><span class="d" style="background:var(--kugou)"></span><span class="nm">酷狗音乐</span><span class="st">只读</span></div>
+            <div class="pt"><span class="d" style="background:var(--qq)"></span><span class="nm">QQ 音乐</span><span class="st">只读</span></div>
+            <div class="sum"><span>只读歌单</span><b>迁移后可编辑</b></div>
+          </div>
+
+          <div class="card">
+            <h3>迁移助手<em>网易云 → 酷狗</em></h3>
+            <div class="pt"><span class="nm">已匹配</span><span class="st ok">30 / 32</span></div>
+            <div class="miss"><span class="d"></span>晴天（Live）<span class="why">无同名音源</span></div>
+            <div class="miss"><span class="d"></span>轨道 17 · 纯音乐<span class="why">候选 0</span></div>
+            <div class="sum"><span>未匹配 2 首</span><b>保留在原歌单</b></div>
+            <button class="btn-small"><svg class="ic"><use href="icons.svg#i-swap"/></svg>开始迁移</button>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </main>
+</div>
+
+<footer class="playerbar">
+  <div class="pb-now">
+    <span class="pb-vinyl" aria-hidden="true"></span>
+    <div class="pb-meta">
+      <div class="pb-title">晴天<span class="swap">网易云 → 酷狗</span></div>
+      <div class="pb-sub">周杰伦 · 叶惠美<span>·</span>已换源<span>·</span>匹配 110</div>
+    </div>
+  </div>
+  <div class="pb-center">
+    <div class="pb-ctls">
+      <button class="ctl is-on" title="列表循环"><svg class="ic"><use href="icons.svg#i-repeat"/></svg></button>
+      <button class="ctl" title="上一首"><svg class="ic"><use href="icons.svg#i-prev"/></svg></button>
+      <button class="play" title="暂停"><svg class="ic"><use href="icons.svg#i-play"/></svg></button>
+      <button class="ctl" title="下一首"><svg class="ic"><use href="icons.svg#i-next"/></svg></button>
+      <button class="ctl" title="随机播放"><svg class="ic"><use href="icons.svg#i-shuffle"/></svg></button>
+    </div>
+    <div class="pb-track">
+      <span class="pb-time">01:42</span>
+      <div class="bar"><div class="rail"><div class="fill"></div></div></div>
+      <span class="pb-time r">04:29</span>
+    </div>
+  </div>
+  <div class="pb-right">
+    <button class="qchip">320k</button>
+    <button class="qchip"><svg class="ic"><use href="icons.svg#i-volume"/></svg>70%</button>
+    <button class="qchip"><svg class="ic"><use href="icons.svg#i-lyric"/></svg>歌词</button>
+    <button class="qchip"><svg class="ic"><use href="icons.svg#i-queue"/></svg>12</button>
+  </div>
+</footer>
+</body>
+</html>

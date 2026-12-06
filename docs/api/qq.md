@@ -1,0 +1,209 @@
+# QQ 音乐适配器
+
+> 覆盖：`music_adapter::qq` 的参数构造，以及 `qq::live` 社区 Web 真实接入
+> （搜索/歌曲·专辑·歌手详情/取流/歌词与歌词检索/评论/相似歌曲/歌单/歌单广场与推荐/
+> 每日推荐/私人 FM/电台/搜索建议/热搜/账户/状态/扫码登录）。
+> 代码：`crates/music-adapter/src/qq/`
+>
+> [← API 索引](../API.md) · 相关：[adapter](adapter.md) · [网易云](netease.md) · [酷狗](kugou.md)
+
+---
+
+## `music_adapter::qq::live`
+
+QQ 社区 Web 真实接入。CLI 默认构造 `QqLivePlatform`。没有 Cookie 时允许匿名
+搜索、详情与探测；`purl` 为空会明确表现为需登录或不可用，不会伪造播放地址。
+
+```rust
+pub const LOGIN_MODULE: &str = "music.UserInfo.userInfoServer";
+pub const LOGIN_METHOD: &str = "GetLoginUserInfo";
+
+pub struct QqLiveConfig {
+    pub endpoint: String,
+    /// 旧版歌手简介 XML 接口；现代接口的简介字段经常为空。
+    pub desc_endpoint: String,
+    pub user_agent: String,
+    pub auth: QqAuth,
+    pub cookie_file: Option<PathBuf>,
+    pub verify_playback: bool,
+}
+impl QqLiveConfig {
+    pub fn from_env() -> Self;
+    pub fn new(
+        endpoint: impl Into<String>,
+        auth: QqAuth,
+        verify_playback: bool,
+    ) -> Self;
+    pub fn with_desc_endpoint(mut self, endpoint: impl Into<String>) -> Self;
+}
+
+pub struct QqLivePlatform { .. }
+impl QqLivePlatform {
+    pub fn new(config: QqLiveConfig) -> Result<Self, PlatformError>;
+    pub fn from_env() -> Result<Self, PlatformError>;
+    pub fn auth_summary(&self) -> &'static str;
+    pub async fn account(&self) -> Result<Account, PlatformError>;
+    pub async fn my_playlists(
+        &self,
+        limit: Option<usize>,
+        offset: usize,
+    ) -> Result<Vec<Playlist>, PlatformError>;
+    pub async fn playlist_detail(
+        &self,
+        playlist_id: &str,
+    ) -> Result<PlaylistDetail, PlatformError>;
+    pub async fn playlist_tracks(
+        &self,
+        playlist_id: &str,
+        offset: usize,
+        limit: Option<usize>,
+    ) -> Result<Vec<Track>, PlatformError>;
+    pub async fn playlist_detail_with_tracks(
+        &self,
+        playlist_id: &str,
+    ) -> Result<(PlaylistDetail, Vec<Track>), PlatformError>;
+    pub async fn search_playlists(
+        &self,
+        keyword: &str,
+        limit: usize,
+        offset: usize,
+    ) -> Result<Vec<Playlist>, PlatformError>;
+    pub async fn playlist_square(
+        &self,
+        limit: usize,
+        offset: usize,
+    ) -> Result<Vec<Playlist>, PlatformError>;
+    pub async fn daily_recommendations(&self, limit: usize) -> Result<Vec<Track>, PlatformError>;
+    pub async fn personal_fm(&self, limit: usize) -> Result<Vec<Track>, PlatformError>;
+    pub async fn radios(&self, limit: usize) -> Result<Vec<Radio>, PlatformError>;
+    pub async fn radio_tracks(
+        &self,
+        radio_id: &str,
+        limit: usize,
+    ) -> Result<Vec<Track>, PlatformError>;
+    pub async fn search_suggestions(
+        &self,
+        keyword: &str,
+        limit: usize,
+    ) -> Result<Vec<String>, PlatformError>;
+    pub async fn hot_searches(&self, limit: usize) -> Result<Vec<String>, PlatformError>;
+    pub async fn album_detail(&self, album_id: &str) -> Result<AlbumDetail, PlatformError>;
+    pub async fn artist_detail(&self, artist_id: &str) -> Result<ArtistDetail, PlatformError>;
+}
+
+pub struct QqLoginClient { .. }
+impl QqLoginClient {
+    pub fn new(config: QqLoginConfig) -> Result<Self, PlatformError>;
+    pub fn from_env() -> Result<Self, PlatformError>;
+    pub async fn start(&self) -> Result<QqLoginSession, PlatformError>;
+    pub async fn poll(
+        &self,
+        session: &mut QqLoginSession,
+    ) -> Result<LoginState, PlatformError>;
+    pub fn save_session(&self, auth: &QqAuth) -> Result<Option<PathBuf>, PlatformError>;
+    pub fn import_cookie(&self, cookie: &str) -> Result<QqAuth, PlatformError>;
+    pub fn clear_session(&self) -> Result<Option<PathBuf>, PlatformError>;
+}
+
+pub enum LoginState {
+    Waiting,
+    Scanned,
+    Expired,
+    Confirmed { auth: QqAuth, nickname: String },
+}
+```
+
+`QqAuth` 位于 `music_adapter::qq::auth`。凭据由 `QQ_COOKIE` 或分字段环境变量读入，
+扫码登录后也可从 `~/.config/music-player/qq-web-cookie.json` 读取；`Debug` 与
+`auth_summary()` 均不输出 Cookie、票据或 UIN。
+
+`import_cookie()` 只做本地字段校验（需要 `uin` 与 `qm_keyst`/`skey`）；网络登录态由
+调用方用返回的 `QqAuth` 构造 `QqLivePlatform` 后调用 `status()` 确认。CLI 只有在
+`status()` 返回 `LoggedIn` 时才写会话文件，失败不会覆盖旧会话。
+
+| 方法 | 模块 / 端点 | 说明 |
+|---|---|---|
+| `status` | `LOGIN_MODULE` / `LOGIN_METHOD` | 无 Cookie 返回 `LoggedOut`；接口返回 `401` 时映射为 `Expired`；登录后另查 `vip_login_base` 填会员状态 |
+| `search` | `music.adaptor.SearchAdaptor` / `do_search_v2` | 综合搜索，按 section 支持 song/artist/album/playlist/mv |
+| `search`（lyric） | `music.search.SearchCgiService` / `DoSearchForQQMusicDesktop` | 歌词检索走 `search_type=7`，返回 `LyricHit` 与命中片段 |
+| `song_detail` | `music.pf_song_detail_svr` / `get_song_detail_yqq` | 补全封面、`media_mid`、数字 `song_id` 与 `song_type` |
+| `probe` | `music.pf_song_detail_svr` + `vkey.GetVkeyServer` | 空 `purl` 未登录时返回 `NeedsAccount`，已登录时返回 `Unavailable` |
+| `play_url` | `vkey.GetVkeyServer` | 默认做 Range 校验；`403` 时刷新一次 vkey，仍失败则返回 `Unavailable` |
+| `lyric` | `music.musichallSong.PlayLyricInfo` / `GetPlayLyricInfo` | 固定 `crypt=0` 取 LRC，解析翻译与罗马音；不实现 QRC |
+| `comments` | `music.globalComment.CommentRead` | `GetHotCommentList` / `GetNewCommentList`，数字 `song_id` 作 `BizId`，只读 |
+| `similar_songs` | `music.recommend.TrackRelationServer` / `GetSimilarSongs` | 数字 `song_id` 作种子，解析 `vecSong` / `vecSongNew` |
+| `account` | `GetLoginUserInfo` + `vip_login_base` + `GetPlaylistByUin` + `GetFollowSingerList` | 聚合昵称、头像、VIP、歌单数、“我喜欢”数、关注歌手数 |
+| `my_playlists` | `music.musicasset.PlaylistBaseRead` / `GetPlaylistByUin` | 当前账号歌单；“我喜欢”对外 ID 固定为 `201` |
+| `playlist_detail` | `music.srfDissInfo.DissInfo` / `CgiGetDiss` | 自动翻页；普通歌单用 `tid`，“我喜欢”用 `disstid=0&dirid=201` |
+| `playlist_tracks` | `music.srfDissInfo.DissInfo` / `CgiGetDiss` | 按 `song_begin/song_num` 分页，`limit=None` 取全量 |
+| `search_playlists` | `music.adaptor.SearchAdaptor` / `do_search_v2` | 综合搜索的 `item_songlist`；只支持预览范围内切片 |
+| `playlist_square` | `music.playlist.PlaylistSquare` / `GetRecommendFeed` | 歌单广场推荐流，`From/Size` 映射 `offset/limit`；没有分类与排序参数 |
+| `recommended_playlists` | `music.playlist.PlaylistSquare` / `GetRecommendFeed` | 与歌单广场共用推荐流 |
+| `daily_recommendations` | `music.recommend.RecommendFeed` / `get_recommend_feed` + `CgiGetDiss` | 账号级每日推荐，定位 `subtype=510` 卡片后读取曲目；未登录返回 `Unauthorized` |
+| `personal_fm` | `music.radioProxy.MbTrackRadioSvr` / `get_radio_track` | 账号级私人 FM；未登录返回 `Unauthorized` |
+| `radios` | `pf.radiosvr` / `GetRadiolist` | 展平分组后的音乐电台列表，不含长音频/播客 |
+| `radio_tracks` | `pf.radiosvr` / `GetRadiosonglist` | 按数字音乐电台 ID 取曲目；长音频 ID 不复用 |
+| `search_suggestions` | `music.smartboxCgi.SmartBoxCgi` / `GetSmartBoxResult` | 输入联想，去重后截断到 `limit` |
+| `hot_searches` | `music.musicsearch.HotkeyService` / `GetHotkeyForQQMusicMobile` | 热搜词，只读取 `query` 字段 |
+| `album_detail` | `music.musichallAlbum.AlbumInfoServer` / `GetAlbumDetail` + `AlbumSongList` / `GetAlbumSongList` | `albumMid` 为主键，纯数字输入改用 `albumId`；曲目按 `begin/num` 分页 |
+| `artist_detail` | `music.musichallSinger.SingerInfoInter` / `GetSingerDetail` + `GetSingerSongList` + `AlbumListServer` / `GetAlbumList` | 歌手资料、简介/别名、热门歌曲与热门专辑；简介由 `QQ_DESC_ENDPOINT` 旧版 XML 补充 |
+
+上述歌单读方法同时实现了 `Platform` trait，CLI 与 TUI 共用同一入口。
+`capabilities()` 在 `PlatformCapabilities::read_only_playlists()` 基础上打开
+`playlist_square`、`toplist`、`album_detail`、`artist_detail` 与
+`daily_recommendations`，因此 TUI 支持歌单搜索、“我的歌单”、歌单广场、官方榜单、
+每日推荐、专辑详情与歌手详情；`playlist_write` 与 `mv_detail` 仍为 `false`，
+对应入口会在进入前提示未接入。
+
+QQ 的 MV 详情/播放与歌单写操作（创建、改名、描述、标签、增删曲目、收藏、删除）
+仍返回 `NotImplemented`。
+
+直链返回 `Referer: https://y.qq.com/` 和桌面 UA；320k 可能静默降级为 128k，
+音质以返回文件名或 `purl` 前缀为准。
+
+配置来源：
+
+| 环境变量 | 说明 |
+|---|---|
+| `QQ_COOKIE` | 完整浏览器 Cookie，推荐 |
+| `QQ_UIN` | UIN，与分字段票据组合 |
+| `QQ_QM_KEYST` / `QQ_QQMUSIC_KEY` | 音乐票据 |
+| `QQ_SKEY` | 用于计算 `g_tk` |
+| `QQ_GUID` | 设备标识 |
+| `QQ_COOKIE_FILE` | 覆盖扫码登录的会话文件路径 |
+| `QQ_ENDPOINT` | 覆盖网关地址，主要供离线 fixture |
+| `QQ_DESC_ENDPOINT` | 覆盖歌手简介 XML 地址，主要供离线 fixture |
+| `QQ_SKIP_VERIFY=1` | 跳过 Range 播放校验 |
+
+## `music_adapter::qq`
+
+```rust
+pub const ID: PlatformId = PlatformId::QQ;
+
+// search.rs
+pub const CATEGORIES: &[(SearchCategory, &str, &str)];
+pub const ENDPOINT: &str = "https://u.y.qq.com/cgi-bin/musicu.fcg";
+pub const MODULE: &str = "music.search.SearchCgiService";
+pub const METHOD: &str = "DoSearchForQQMusicDesktop";
+pub fn type_param(category: SearchCategory) -> Option<&'static str>;
+pub fn build_params(q: &SearchQuery) -> Vec<(String, String)>;
+
+// load.rs
+pub const ENDPOINT: &str = "/cgi-bin/musicu.fcg";
+pub const MODULE: &str = "vkey.GetVkeyServer";
+pub const METHOD: &str = "CgiGetVkey";
+pub fn file_type(q: Quality) -> &'static str;
+pub fn build_filename(songmid: &str, q: Quality) -> String;
+pub fn build_filename_with_media(songmid: &str, media_mid: &str, q: Quality) -> String;
+pub fn build_params(track: &Track, q: Quality) -> Vec<(String, String)>;
+```
+
+`CATEGORIES` 使用新族 `search_type=0/1/2/3/4/7`，用于能力展示与参数构造。
+`build_params` 生成 `query/page_num/num_per_page/search_type` 参数；
+`qq::live` 的真实搜索改用综合搜索 `SearchAdaptor/do_search_v2`，按响应
+section 归类，不再把分类码混发进请求。歌词检索是唯一例外：走
+`SearchCgiService + search_type=7`，结果映射为 `LyricHit`。
+
+`file_type` 映射：`Low128→M500`、`High320→M800`、`Flac/Flac24Bit→F000`、`HiRes→RS01`。
+文件名有 `media_mid` 时为 `{fileType}{media_mid}{ext}`，否则为
+`{fileType}{songmid}{songmid}{ext}`。
