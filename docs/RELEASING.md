@@ -1,0 +1,93 @@
+# SameWave 发布流程
+
+当前只配置私有 Beta 发布，不配置稳定版或公开商店发布。
+
+## 私有范围
+
+GitHub Release 没有独立的“仅某人可见”开关：
+
+- 私有仓库的 Release 只对仓库成员可见。
+- 公开仓库的 Draft Release 不公开显示，但有仓库协作权限的人仍可查看。
+- 一旦把公开仓库的 Draft Release 正式发布，它就是公开 Release。
+
+当前远程仓库是 `pppp-hhhh/SameWave`。如果 Beta 要发给没有仓库权限的外部测试者，
+应先把仓库切换为 private，或改用单独的私有仓库；只靠本 workflow 无法实现真正的
+外部私有分发。
+
+## 版本 tag
+
+只接受以下格式：
+
+```text
+v*-beta.*
+```
+
+例如：
+
+```bash
+git tag -a v0.1.0-beta.1 -m "SameWave private beta 1"
+git push origin v0.1.0-beta.1
+```
+
+tag 推送后，`.github/workflows/release.yml` 会构建：
+
+| 平台 | 产物 |
+|---|---|
+| macOS Apple Silicon | `samewave-<tag>-aarch64-apple-darwin.tar.gz` |
+| macOS Intel | `samewave-<tag>-x86_64-apple-darwin.tar.gz` |
+| Linux x86_64 | `samewave-<tag>-x86_64-unknown-linux-gnu.tar.gz` |
+| Windows x86_64 | `samewave-<tag>-x86_64-pc-windows-msvc.zip` |
+
+每个压缩包同时生成 `.sha256` 校验文件。
+
+也可以在 Actions 页面手动运行 `Private Beta Release`，输入已经存在的 Beta tag。
+
+## 发布步骤
+
+1. 确认工作区只包含本次要发布的改动，完成 `cargo build --workspace` 与
+   `cargo test --workspace`。
+2. 创建并推送 `v*-beta.*` tag。
+3. 等待四个平台的构建任务通过。
+4. 打开 GitHub Releases 的 Draft，逐个下载资产并校验 SHA-256。
+5. 至少在本机执行一次 `music --help`、`music sources` 和 `music tui`。
+6. 确认 Draft 内容无误后，再发布为 Pre-release。
+
+校验示例：
+
+```bash
+sha256sum -c samewave-<tag>-x86_64-unknown-linux-gnu.tar.gz.sha256
+shasum -a 256 -c samewave-<tag>-aarch64-apple-darwin.tar.gz.sha256
+```
+
+Windows PowerShell：
+
+```powershell
+$expected = (Get-Content .\samewave-<tag>-x86_64-pc-windows-msvc.zip.sha256).Split()[0]
+if ((Get-FileHash .\samewave-<tag>-x86_64-pc-windows-msvc.zip -Algorithm SHA256).Hash.ToLower() -ne $expected) {
+  throw "checksum mismatch"
+}
+```
+
+## 运行产物
+
+解压后运行：
+
+```bash
+./music tui
+```
+
+Windows:
+
+```powershell
+.\music.exe tui
+```
+
+Linux 需要可用的 ALSA 运行时；macOS 与 Windows 使用系统音频后端。
+
+## 已知限制
+
+- 构建未签名、未公证，macOS Gatekeeper 与 Windows SmartScreen 可能拦截。
+- macOS 使用 `macos-15`（ARM64）与 `macos-15-intel`（Intel）两个 runner。
+- 在线平台接口受平台策略、账号权限与地区网络影响，Beta 不承诺长期可用。
+- 公开宣传三平台在线取流仍有合规风险，详见
+  [音乐平台API调研报告.md](音乐平台API调研报告.md) 第 5 节。
