@@ -4,9 +4,10 @@
 
 use music_adapter::PlatformMap;
 use music_core::{Availability, PlatformError, PlatformId, PlayUrl, Quality, Track};
-use music_matcher::{self as matcher, MatchScore};
 use std::collections::HashSet;
 use thiserror::Error;
+
+use crate::matcher::{self, MatchScore};
 
 /// 一次探测记录。
 #[derive(Debug, Clone, PartialEq, Eq)]

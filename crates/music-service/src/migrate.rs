@@ -6,8 +6,9 @@ use music_adapter::PlatformMap;
 use music_core::{
     PlatformError, PlatformId, Playlist, SearchCategory, SearchHit, SearchQuery, Track,
 };
-use music_matcher::{self as matcher, MatchScore};
 use thiserror::Error;
+
+use crate::matcher::{self, MatchScore};
 
 /// 迁移选项。
 #[derive(Debug, Clone)]

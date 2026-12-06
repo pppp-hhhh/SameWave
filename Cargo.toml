@@ -3,7 +3,6 @@ resolver = "2"
 members = [
     "crates/music-core",
     "crates/music-adapter",
-    "crates/music-matcher",
     "crates/music-player",
     "crates/music-service",
     "crates/music-store",
@@ -46,10 +45,10 @@ qrcode = { version = "0.14", default-features = false }
 image = { version = "0.24.9", default-features = false, features = ["png", "jpeg"] }
 rqrr = { version = "0.10.1", default-features = false }
 rodio = { version = "0.19", default-features = false, features = ["symphonia-all"] }
+cookie-scoop = "0.2"
 
 music-core = { path = "crates/music-core" }
 music-adapter = { path = "crates/music-adapter" }
-music-matcher = { path = "crates/music-matcher" }
 music-player = { path = "crates/music-player" }
 music-service = { path = "crates/music-service" }
 music-store = { path = "crates/music-store" }

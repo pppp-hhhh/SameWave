@@ -7,7 +7,6 @@ license.workspace = true
 [dependencies]
 music-core.workspace = true
 music-adapter.workspace = true
-music-matcher.workspace = true
 anyhow.workspace = true
 futures.workspace = true
 tracing.workspace = true
