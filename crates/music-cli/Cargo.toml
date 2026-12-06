@@ -1,0 +1,32 @@
+[package]
+name = "music-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "music"
+path = "src/main.rs"
+
+[dependencies]
+music-core.workspace = true
+music-adapter.workspace = true
+music-matcher.workspace = true
+music-player.workspace = true
+music-store.workspace = true
+music-local.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+futures.workspace = true
+ratatui.workspace = true
+crossterm.workspace = true
+qrcode.workspace = true
+image.workspace = true
+rqrr.workspace = true
+rpassword.workspace = true
+
+[dev-dependencies]
+async-trait.workspace = true
