@@ -1,4 +1,4 @@
-name: Private Beta Release
+name: Beta Release
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing private beta tag, for example v0.1.0-beta.1"
+        description: "Existing beta tag, for example v0.1.0-beta.3"
         required: true
         type: string
 
@@ -44,13 +44,13 @@ jobs:
           ref: ${{ inputs.tag || github.ref }}
           fetch-depth: 0
 
-      - name: Require private beta tag
+      - name: Require beta tag
         shell: bash
         run: |
           case "$RELEASE_TAG" in
             v*-beta.*) ;;
             *)
-              echo "只允许发布 v*-beta.* 私有 Beta tag，实际为：$RELEASE_TAG" >&2
+              echo "只允许发布 v*-beta.* Beta tag，实际为：$RELEASE_TAG" >&2
               exit 1
               ;;
           esac
@@ -100,7 +100,7 @@ jobs:
           Copy-Item README.md, LICENSE "dist/$name/"
           Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name.zip"
           $hash = (Get-FileHash "dist/$name.zip" -Algorithm SHA256).Hash.ToLower()
-          "$hash  $name.zip" | Set-Content -Encoding ascii "dist/$name.zip.sha256"
+          [System.IO.File]::WriteAllText("dist/$name.zip.sha256", "$hash  $name.zip`n", [System.Text.Encoding]::ASCII)
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
@@ -111,7 +111,7 @@ jobs:
           retention-days: 14
 
   release:
-    name: Create draft pre-release
+    name: Create beta draft
     needs: build
     runs-on: ubuntu-22.04
     permissions:
@@ -127,23 +127,23 @@ jobs:
       - name: List release assets
         run: ls -lh dist
 
-      - name: Create private beta draft
+      - name: Create beta draft
         uses: softprops/action-gh-release@v2
         with:
           token: ${{ github.token }}
           tag_name: ${{ inputs.tag || github.ref_name }}
-          name: SameWave ${{ inputs.tag || github.ref_name }} · Private Beta
+          name: SameWave ${{ inputs.tag || github.ref_name }} · Beta
           draft: true
           prerelease: true
           fail_on_unmatched_files: true
           files: dist/*
           body: |
-            SameWave 私有 Beta 构建。
+            SameWave Beta 预发布构建。
 
-            - 这是未签名、未公证的测试版本，仅用于小范围试用。
+            - 这是未签名、未公证的预览版本，接口与体验可能继续变化。
             - 仅使用你自己有权访问的账号与内容；不要分发账号凭据或音频直链。
-            - macOS 可能被 Gatekeeper 拦截；如遇到，请内测用户从源码构建或联系维护者。
-            - Linux x86_64 构建需要系统提供 ALSA 运行时。
+            - macOS Gatekeeper 与 Windows SmartScreen 可能拦截未签名二进制。
+            - Linux x86_64 需要 ALSA 运行时；Debian/Ubuntu 可安装 `libasound2`。
+            - 下载后请先用 SHA-256 文件校验压缩包。
 
             资产包含 `music` 主程序、README、LICENSE 和 SHA-256 校验文件。
-            发布前请人工验证全部资产，确认无误后再把 Draft 转为 Pre-release。

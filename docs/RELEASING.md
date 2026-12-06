@@ -1,8 +1,8 @@
 # SameWave 发布流程
 
-当前只配置私有 Beta 发布，不配置稳定版或公开商店发布。
+当前只配置 Beta 预发布，不配置稳定版或公开商店发布。
 
-## 私有范围
+## 可见性
 
 GitHub Release 没有独立的“仅某人可见”开关：
 
@@ -10,9 +10,9 @@ GitHub Release 没有独立的“仅某人可见”开关：
 - 公开仓库的 Draft Release 不公开显示，但有仓库协作权限的人仍可查看。
 - 一旦把公开仓库的 Draft Release 正式发布，它就是公开 Release。
 
-当前远程仓库是 `pppp-hhhh/SameWave`。如果 Beta 要发给没有仓库权限的外部测试者，
-应先把仓库切换为 private，或改用单独的私有仓库；只靠本 workflow 无法实现真正的
-外部私有分发。
+当前远程仓库 `pppp-hhhh/SameWave` 是公开仓库，因此发布后的 Beta 是公开
+Pre-release。如果需要真正只对仓库成员分发，应切换到私有仓库或另建私有仓库；
+只靠本 workflow 无法实现单条 Release 的私有可见性。
 
 ## 版本 tag
 
@@ -25,8 +25,8 @@ v*-beta.*
 例如：
 
 ```bash
-git tag -a v0.1.0-beta.1 -m "SameWave private beta 1"
-git push origin v0.1.0-beta.1
+git tag -a v0.1.0-beta.3 -m "SameWave beta 3"
+git push origin v0.1.0-beta.3
 ```
 
 tag 推送后，`.github/workflows/release.yml` 会构建：
@@ -40,7 +40,7 @@ tag 推送后，`.github/workflows/release.yml` 会构建：
 
 每个压缩包同时生成 `.sha256` 校验文件。
 
-也可以在 Actions 页面手动运行 `Private Beta Release`，输入已经存在的 Beta tag。
+也可以在 Actions 页面手动运行 `Beta Release`，输入已经存在的 Beta tag。
 
 ## 发布步骤
 
@@ -50,7 +50,7 @@ tag 推送后，`.github/workflows/release.yml` 会构建：
 3. 等待四个平台的构建任务通过。
 4. 打开 GitHub Releases 的 Draft，逐个下载资产并校验 SHA-256。
 5. 至少在本机执行一次 `music --help`、`music sources` 和 `music tui`。
-6. 确认 Draft 内容无误后，再发布为 Pre-release。
+6. 确认 Draft 内容无误后，再发布为公开 Pre-release。
 
 校验示例：
 

@@ -38,10 +38,11 @@ cargo build --release
 
 构建产物位于 `target/release/music`。
 
-### 私有 Beta
+### Beta 预发布
 
 预发布包由 GitHub Actions 构建，支持 macOS Apple Silicon / Intel、Linux x86_64
-和 Windows x86_64。Beta 只用于小范围试用，包含未签名二进制与 SHA-256 校验文件；
+和 Windows x86_64。可从 [GitHub Releases](https://github.com/pppp-hhhh/SameWave/releases)
+下载，包含未签名二进制与 SHA-256 校验文件。Beta 接口与体验可能继续变化；
 发布与校验流程见 [docs/RELEASING.md](docs/RELEASING.md)。
 
 ### 常用命令
