@@ -700,6 +700,6 @@ CLI 默认构造网页版平台。
 
 ### 仓库内
 
-- 根目录《音乐平台API调研报告.md》
+- `docs/音乐平台API调研报告.md`
 - `crates/music-adapter/src/netease/README.md`
 - `docs/API.md`

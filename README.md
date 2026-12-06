@@ -100,7 +100,7 @@ SameWave 定位为个人自用工具，不做账号池、不共享会员、不�
 - 播放直链带短时效签名，只在内存中缓存并设置 TTL。
 - 凭据写入文件时使用最小权限，并优先接入系统钥匙串。
 
-更多边界细节见 [`音乐平台API调研报告.md`](音乐平台API调研报告.md)。
+更多边界细节见 [`音乐平台API调研报告.md`](docs/音乐平台API调研报告.md)。
 
 ## 🧪 开发
 
@@ -124,7 +124,7 @@ cargo test
 - [网易云调研](docs/NETEASE_RESEARCH.md)
 - [酷狗调研](docs/KUGOU_RESEARCH.md)
 - [QQ 音乐调研](docs/QQ_RESEARCH.md)
-- [接口调研总报告](音乐平台API调研报告.md)
+- [接口调研总报告](docs/音乐平台API调研报告.md)
 
 ## 📄 许可证
 

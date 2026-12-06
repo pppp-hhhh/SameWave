@@ -13,8 +13,8 @@
 │   ├── NETEASE_RESEARCH.md             网易云接口调研
 │   ├── KUGOU_RESEARCH.md               酷狗接口调研
 │   ├── QQ_RESEARCH.md                  QQ音乐接口调研
-│   └── STRUCTURE.md                    本文件
-├── 音乐平台API调研报告.md
+│   ├── STRUCTURE.md                    本文件
+│   └── 音乐平台API调研报告.md           三家平台接口与合规调研
 └── crates/
     ├── music-core/                     ✅ 完整
     │   ├── Cargo.toml

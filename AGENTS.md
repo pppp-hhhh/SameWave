@@ -49,7 +49,7 @@ cargo run -- local play 晴天          # 本地曲目直接播放
 | QQ音乐官方/社区接口调研 | [docs/QQ_RESEARCH.md](docs/QQ_RESEARCH.md) |
 | 某个平台的特有坑与参数映射 | `crates/music-adapter/src/<平台>/README.md` |
 | 项目定位与各 crate 状态 | [README.md](README.md) |
-| 三家平台的接口调研与合规边界 | [音乐平台API调研报告.md](音乐平台API调研报告.md) |
+| 三家平台的接口调研与合规边界 | [音乐平台API调研报告.md](docs/音乐平台API调研报告.md) |
 
 ## 状态认知 —— 动手前必读
 
@@ -147,4 +147,4 @@ wc -l crates/music-adapter/src/kugou/*.rs      # 10 行左右的是骨架
 - 网易云网页版只使用用户自己的登录 Cookie，不绕过付费/会员；空播放 URL 明确报 `NeedsAccount` / `Unavailable`。
 - 酷狗 live 不内置真实盐值、设备指纹或 `kg-*` 指纹头，签名材料只从环境变量注入。
 
-边界细节见 [音乐平台API调研报告.md](音乐平台API调研报告.md) 第 4 节。
+边界细节见 [音乐平台API调研报告.md](docs/音乐平台API调研报告.md) 第 4 节。
