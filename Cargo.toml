@@ -33,6 +33,8 @@ rand = "0.8"
 rpassword = "7"
 lofty = "0.21"
 walkdir = "2"
+aes-gcm = "0.10"
+fs2 = "0.4"
 reqwest = { version = "0.12", default-features = false, features = [
     "blocking",
     "json",
