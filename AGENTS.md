@@ -16,11 +16,12 @@ cargo build          # 必须无 warning
 cargo test           # 必须全绿
 cargo fmt
 
+cargo run                            # 默认启动 TUI（自动恢复上次队列）
 cargo run -- sources                  # 已注册平台登录状态
 cargo run -- categories               # 官方搜索分类对照表
 cargo run -- search 晴天 -c song
 cargo run -- play 晴天 --from qq      # 演示多级换源
-cargo run -- tui                      # 交互式终端播放器（按 F 浏览本地库）
+cargo run -- tui 晴天                 # 指定关键词启动 TUI（按 F 浏览本地库）
 cargo run -- login                    # 网易云网页版扫码登录
 cargo run -- login qq --method web-cookie  # 自动识别浏览器并选择导入
 cargo run -- refresh kugou            # 酷狗 token 刷新；网易云/QQ 为复核续存

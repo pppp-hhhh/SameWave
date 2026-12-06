@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/branding/samewave-icon.png" width="112" alt="SameWave 图标"></p>
+
 # SameWave
 
 **SameWave** 是一个用 Rust 编写的多平台音乐聚合播放器。它把网易云、酷狗和 QQ 音乐的搜索、播放、歌单与账号能力统一到一套领域模型中，让应用层只依赖 `Platform` trait，不感知各平台的接口差异。
@@ -13,7 +15,7 @@
 - **MV 与长音频**：MV 详情/清晰度/直链；QQ 长音频播客列表与节目。
 - **评论与歌单管理**：QQ 评论发表/删除/点赞，三平台歌单读取与写操作。
 - **歌单迁移**：跨平台读取歌单、去重并写入目标平台。
-- **终端交互**：提供普通 CLI 与 Ratatui TUI 两种入口。
+- **终端交互**：无参数启动 Ratatui TUI，脚本化命令共用同一个 `samewave` 二进制。
 - **本地曲库**：扫描本地目录、读取标签、维护索引并直接播放；TUI 内可直接
   选择歌曲文件夹并后台扫描。
 - **浏览器登录导入**：自动识别本机浏览器与 profile，选择后读取网易云 / QQ Cookie。
@@ -36,7 +38,12 @@ cd SameWave
 cargo build --release
 ```
 
-构建产物位于 `target/release/music`。
+构建产物位于 `target/release/samewave`。也可以直接安装到当前 Cargo 的
+可执行目录：
+
+```bash
+cargo install --path crates/music-cli
+```
 
 ### Beta 预发布
 
@@ -48,18 +55,27 @@ cargo build --release
 ### 常用命令
 
 ```bash
+cargo run --release --                  # 默认启动 TUI，并恢复上次播放队列
 cargo run --release -- --help
 cargo run --release -- sources
 cargo run --release -- categories
 cargo run --release -- search "晴天" --category song
 cargo run --release -- play "晴天" --from qq
-cargo run --release -- tui
+cargo run --release -- tui "晴天"
 cargo run --release -- login
 cargo run --release -- login qq --method web-cookie
 cargo run --release -- refresh kugou
 cargo run --release -- logout --all
 cargo run --release -- local scan ~/Music
 cargo run --release -- local play "晴天"
+```
+
+安装或用 Release 包解压后，命令名统一为 `samewave`：
+
+```bash
+samewave
+samewave sources
+samewave search "晴天"
 ```
 
 ## 🧱 架构

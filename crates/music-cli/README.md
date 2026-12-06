@@ -1,6 +1,7 @@
 # music-cli
 
-命令行入口。CLI 与交互式 TUI 共用同一套平台注册、搜索与换源逻辑。
+`samewave` 二进制入口。无子命令时默认启动 TUI；CLI 与交互式 TUI 共用同一套
+平台注册、搜索与换源逻辑。
 
 状态：✅ 可运行。默认注册网易云网页版、酷狗公开接口与 QQ 社区 Web。
 
@@ -35,6 +36,7 @@
 
 | 命令 | 说明 |
 |---|---|
+| `samewave` | 无参数启动交互式 TUI，并恢复上次播放队列与进度 |
 | `sources` | 查看三个平台的登录状态 |
 | `categories` | 打印官方搜索分类对照表 |
 | `login [平台]` | 统一登录：网易云网页扫码/手机号密码/短信/邮箱密码；酷狗扫码/手机验证码；QQ 手机 QQ/微信扫码；网易云与 QQ 支持选择浏览器 Cookie 导入，酷狗支持 token JSON 导入 |
@@ -51,67 +53,68 @@
 | `tui [关键词]` | 交互式播放器：三列平台搜索结果、歌单浏览、本地库浏览、队列、换源播放、歌词、播放控制（支持 `--only`） |
 
 ```bash
-music sources
-music categories
-music login
-music login netease --method mobile-password --phone 13800000000
-music login netease --method mobile-captcha --phone 13800000000
-music login netease --method email-password --email someone@163.com
-music login netease --method mobile-password --phone 13800000000 --password-stdin
-music login netease --method web-cookie   # 自动识别浏览器并选择
-music login qq --method web-cookie --browser chrome --profile Default
-music login kugou
-music login kugou --method mobile-captcha --phone 13800000000 --send-code
-music login kugou --method mobile-captcha --phone 13800000000 --captcha 123456
-music kugou-salt status
-music kugou-salt sync
-music playlist search 五月天
-music playlist show 3778678
-music playlist tracks 3778678 --limit 20
-music playlist mine
-music playlist liked --limit 50            # 网易云“我喜欢的音乐”
-music playlist like 186016                 # 网易云点红心
-music playlist unlike 186016               # 网易云取消红心
-music playlist search 华语经典 -p kugou
-music playlist show collection_3_1330096768_117_0 -p kugou
-music playlist tracks collection_3_1330096768_117_0 -p kugou --limit 20
-music playlist mine -p qq
-music playlist square --cat 华语 --limit 10
-music playlist toplist --limit 10
-music playlist create "通勤歌单" --private
-music playlist rename <歌单id> "新名字"
-music playlist desc <歌单id> "描述"
-music playlist tags <歌单id> 华语,流行
-music playlist add <歌单id> 385781 186016
-music playlist del <歌单id> 385781
-music playlist delete <歌单id> --yes
-music playlist subscribe 3778678
-music playlist unsubscribe 3778678
-music search 晴天
-music search 叶惠美 -c album
-music search 周杰伦 -c artist --only kugou
-music play 晴天
-music play 晴天 --from qq
-music play 晴天 --only qq
-music play 晴天 -q flac
-music mv 晴天 -p qq --br 720
-music comment post 晴天 --content "好听"
-music comment like 123456
-music comment like 123456 --undo
-music comment delete 123456
-music radio long-audio -p qq -l 5
-music radio long-audio-tracks 17314215 -p qq -l 5
-music migrate netease 3778678 --to qq
-music migrate netease 3778678 --to qq --execute
-music local scan ~/Music
-music local list -l 30
-music local play 晴天
-music local export mix.m3u8 --query 周杰伦
-music local import mix.m3u8
-music account netease
-music account kugou
-music tui 晴天
-music tui 晴天 --only netease -q flac
+samewave                                    # 默认启动 TUI
+samewave sources
+samewave categories
+samewave login
+samewave login netease --method mobile-password --phone 13800000000
+samewave login netease --method mobile-captcha --phone 13800000000
+samewave login netease --method email-password --email someone@163.com
+samewave login netease --method mobile-password --phone 13800000000 --password-stdin
+samewave login netease --method web-cookie   # 自动识别浏览器并选择
+samewave login qq --method web-cookie --browser chrome --profile Default
+samewave login kugou
+samewave login kugou --method mobile-captcha --phone 13800000000 --send-code
+samewave login kugou --method mobile-captcha --phone 13800000000 --captcha 123456
+samewave kugou-salt status
+samewave kugou-salt sync
+samewave playlist search 五月天
+samewave playlist show 3778678
+samewave playlist tracks 3778678 --limit 20
+samewave playlist mine
+samewave playlist liked --limit 50            # 网易云“我喜欢的音乐”
+samewave playlist like 186016                 # 网易云点红心
+samewave playlist unlike 186016               # 网易云取消红心
+samewave playlist search 华语经典 -p kugou
+samewave playlist show collection_3_1330096768_117_0 -p kugou
+samewave playlist tracks collection_3_1330096768_117_0 -p kugou --limit 20
+samewave playlist mine -p qq
+samewave playlist square --cat 华语 --limit 10
+samewave playlist toplist --limit 10
+samewave playlist create "通勤歌单" --private
+samewave playlist rename <歌单id> "新名字"
+samewave playlist desc <歌单id> "描述"
+samewave playlist tags <歌单id> 华语,流行
+samewave playlist add <歌单id> 385781 186016
+samewave playlist del <歌单id> 385781
+samewave playlist delete <歌单id> --yes
+samewave playlist subscribe 3778678
+samewave playlist unsubscribe 3778678
+samewave search 晴天
+samewave search 叶惠美 -c album
+samewave search 周杰伦 -c artist --only kugou
+samewave play 晴天
+samewave play 晴天 --from qq
+samewave play 晴天 --only qq
+samewave play 晴天 -q flac
+samewave mv 晴天 -p qq --br 720
+samewave comment post 晴天 --content "好听"
+samewave comment like 123456
+samewave comment like 123456 --undo
+samewave comment delete 123456
+samewave radio long-audio -p qq -l 5
+samewave radio long-audio-tracks 17314215 -p qq -l 5
+samewave migrate netease 3778678 --to qq
+samewave migrate netease 3778678 --to qq --execute
+samewave local scan ~/Music
+samewave local list -l 30
+samewave local play 晴天
+samewave local export mix.m3u8 --query 周杰伦
+samewave local import mix.m3u8
+samewave account netease
+samewave account kugou
+samewave tui 晴天
+samewave tui 晴天 --only netease -q flac
 ```
 
 `--only netease|kugou|qq` 限定搜索与换源候选范围；TUI 中还会锁定全局平台作用域。
@@ -135,7 +138,7 @@ Cookie 同时有 `MUSIC_U` 和 `__csrf`；删除歌单必须显式 `--yes`。
 可写入 / 低置信 / 缺失 / 搜索失败报告；`--execute` 才新建目标歌单并分批写入。
 `--private` 仅在执行写入时生效。
 
-### `music playlist`
+### `samewave playlist`
 
 | 子命令 | 说明 |
 |---|---|
@@ -232,7 +235,7 @@ MV 详情展示简介、发行日期、互动数据与 240/480/720/1080 清晰�
 打开登录弹窗会自动检测三平台登录态，并在平台/方式页显示当前账号或“未登录 /
 已过期”；列表页按 `r` 只重新检测，不会刷新票据。账号操作只保留“退出登录”，
 删除本地会话文件，且不占用登录方式编号。真正的 token 刷新仍使用
-`music refresh`。
+`samewave refresh`。
 
 网易云登录方式列表还包含手机号密码、短信验证码与网易邮箱密码；酷狗支持
 手机验证码与微信扫码。选择手机验证码方式后进入表单：`Tab` / `↑↓` 切换字段，
@@ -248,12 +251,12 @@ QQ 已支持微信授权；酷狗的 QQ 授权仍未实现。
 酷狗登录成功后 token 写入用户配置目录（Unix 0600），后续命令会自动复用。
 三项签名材料都按“环境变量优先、macOS Keychain 兜底”读取，不内置真实盐值。
 普通搜索、播放与 TUI 不会联网补材料，缺材料时使用公开接口。需要社区网关
-时运行一次 `music kugou-salt sync`；`music login kugou` 缺登录材料时也会
+时运行一次 `samewave kugou-salt sync`；`samewave login kugou` 缺登录材料时也会
 自动同步三项。`KUGOU_SALT_AUTO=0` 可关闭登录时的自动同步，
-`music kugou-salt sync --force` 可刷新。
+`samewave kugou-salt sync --force` 可刷新。
 
-Keychain 不随仓库同步：换电脑后运行一次 `music login kugou` 或
-`music kugou-salt sync` 即可补齐；会话 token 与设备绑定，建议每台机器各扫一次。
+Keychain 不随仓库同步：换电脑后运行一次 `samewave login kugou` 或
+`samewave kugou-salt sync` 即可补齐；会话 token 与设备绑定，建议每台机器各扫一次。
 
 全局开关：
 

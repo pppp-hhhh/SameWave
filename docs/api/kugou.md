@@ -185,10 +185,10 @@ token，表现为 `/v7/get_all_list` 返回 `20017`。
 `Config`，提示检查登录签名材料。
 
 Keychain 属于当前 macOS 用户，不随仓库同步。新机器运行一次
-`music login kugou` 或 `music kugou-salt sync` 即可补齐材料；普通搜索/播放
+`samewave login kugou` 或 `samewave kugou-salt sync` 即可补齐材料；普通搜索/播放
 不会联网补材料，缺材料时使用公开接口。会话 token 与设备标识绑定，
 不建议复制 `kugou-token.json`，每台机器各扫一次。
-`music login kugou --reset-kugou-salt` 可覆盖 Keychain 中的旧值。
+`samewave login kugou --reset-kugou-salt` 可覆盖 Keychain 中的旧值。
 
 ### 设备注册
 
@@ -201,8 +201,8 @@ AES 加密的设备信息，`p` 参数为 RSA 加密的 `aes` / `uid` / `token`�
 CLI 入口：
 
 ```bash
-music kugou-device status     # 只看登录态与 dfid/mid/uuid 是否存在
-music kugou-device register   # 调用官方注册接口刷新 dfid
+samewave kugou-device status     # 只看登录态与 dfid/mid/uuid 是否存在
+samewave kugou-device register   # 调用官方注册接口刷新 dfid
 ```
 
 注册成功只表示 `dfid` 已刷新，不代表 SSA 已通过。当前实测：注册成功后
@@ -307,7 +307,7 @@ async fn my_playlists(
 
 `my_playlists` 和用户歌单曲目需要有效 token。`20017` / `20018` 表示登录
 信息失效，映射为 `Unauthorized`，CLI 会提示重新扫码。可先尝试
-`music refresh kugou`；刷新需要外部注入 `KUGOU_LOGIN_AES_KEY` /
+`samewave refresh kugou`；刷新需要外部注入 `KUGOU_LOGIN_AES_KEY` /
 `KUGOU_LOGIN_AES_IV`，缺少材料时仍提示重新扫码，不会绕过验证。
 `account()` 在会员接口返回 `Unauthorized` 时仍返回本地昵称/userid，会员
 状态为 `Unknown`，歌单统计为 `None`。歌单数来自 `my_playlists()`；若其中
@@ -317,7 +317,7 @@ async fn my_playlists(
 会员状态以响应顶层的 `is_vip` / `vip_type` / `user_type` 为准；`busi_vip[]`
 里可能仍保留已过期的概念版赠送记录，不能优先用它判断当前主会员。VIP 账号
 遇到 `/v5/url` 返回空时，可能是设备注册/SSA 二次验证未通过，不等于会员
-解析失败；`music kugou-device register` 只会刷新 `dfid`，不会绕过 SSA。
+解析失败；`samewave kugou-device register` 只会刷新 `dfid`，不会绕过 SSA。
 
 歌单写操作（创建、改名、描述、标签、增删曲目、删除、收藏/取消收藏）已接入；
 新建/加歌/删歌走明文 JSON，改名/描述/标签/删除/取消收藏走云歌单 AES/RSA

@@ -169,13 +169,13 @@ LocalLibrary::scan(roots)
         └─> tag::read (lofty)
               └─> LocalTrack { Track(source=Local, source_id=abs_path), path, stamp }
 
-music local play <target>
+samewave local play <target>
   ├─ target 是文件 -> tag::read + LocalTrack::new
   └─ target 是关键词 -> LocalLibrary::search
         └─> AudioPlayer::load_file(track.key(), path, duration)
               └─> 音频线程读盘 -> rodio 解码
 
-TUI: music tui -> F 打开本地库
+TUI: samewave（无参数）-> F 打开本地库
   └─> LocalLibrary::load(default_index_path)
         ├─> o 选择目录 -> 后台 LocalLibrary::scan + save
         │     └─> 完成后刷新列表，保留当前过滤条件
@@ -187,4 +187,4 @@ TUI: music tui -> F 打开本地库
 本地曲目进入普通播放队列后，`n` / `b`、循环、随机与会话恢复同样适用；恢复后
 按 `Space` 会直接重新读盘并回到上次位置。TUI 的目录选择只负责选择根目录，
 实际递归扫描与增量索引仍由 `music-local` 的 `LocalLibrary::scan` 完成；CLI 的
-`music local scan` 继续保留，便于脚本化调用。
+`samewave local scan` 继续保留，便于脚本化调用。

@@ -198,7 +198,7 @@
 - `session`：并发巡检登录态，区分已登录 / 过期 / 匿名 / 检查失败。
 
 CLI 的 `play` / `media` 与 TUI 搜索、目录、播放已改用 `aggregate` / `switch`；
-`migrate` 已接入 CLI `music migrate`（默认 dry-run，`--execute` 才写入），
+`migrate` 已接入 CLI `samewave migrate`（默认 dry-run，`--execute` 才写入），
 `session` 仍作为库 API 提供。公开 API 见
 [api/service.md](api/service.md)。
 
@@ -356,7 +356,7 @@ CLI: 默认平台
 ### 4.4 TUI 播放流（已实现）
 
 ```
-music tui [--only <平台>] [--from <平台>]
+samewave [--only <平台>] [--from <平台>]   # 无参数默认进入 TUI
   ├─> 启动恢复：读取 ~/.config/music-player/tui-session.json
   │              └─ 恢复队列 / 当前曲目 / 进度 / 音量 / 循环 / 随机 -> 暂停态
   └─> App 事件循环（crossterm 输入线程 + tokio 80ms tick）
@@ -428,7 +428,7 @@ UI 永远不直接解码音频；`AudioPlayer` 通过 `PlaybackSnapshot` 汇报�
 ### 4.5 本地播放流（已实现）
 
 ```
-CLI: music local scan <目录>
+CLI: samewave local scan <目录>
   └─> scan::collect_from_roots
         └─> 逐文件比较 (大小, 修改时间)
               ├─ 未变 -> 复用索引条目
@@ -436,13 +436,13 @@ CLI: music local scan <目录>
                     └─> LocalTrack { Track(source=Local), path, stamp }
                           └─> local-library.json（0600，原子写入）
 
-CLI: music local play <路径或关键词>
+CLI: samewave local play <路径或关键词>
   ├─ 现有文件 -> tag::read + LocalTrack::new
   └─ 关键词 -> LocalLibrary::search
         └─> AudioPlayer::load_file(track.key(), path, duration)
               └─> 音频线程读盘 -> rodio 解码 -> Sink
 
-TUI: music tui -> F 打开本地库
+TUI: samewave（无参数）-> F 打开本地库
   └─> LocalLibrary::load
         ├─> o 选择目录 -> 后台 scan + save -> 自动刷新列表
         └─> 本地过滤 -> AudioPlayer::load_file
@@ -452,7 +452,7 @@ TUI: music tui -> F 打开本地库
 扫描只解析新增或变更文件；标签缺失时回退文件名。导入 M3U/M3U8 时相对路径按
 播放列表所在目录解析，纯文本按「歌手 - 歌名」匹配本地库。导出的播放列表只写
 引用，不复制音频。TUI 内可用 `o` 逐级选择音乐文件夹并后台扫描，完成后自动
-刷新曲库；CLI 的 `music local scan` 与 TUI 共用 `LocalLibrary::scan`，只是入口
+刷新曲库；CLI 的 `samewave local scan` 与 TUI 共用 `LocalLibrary::scan`，只是入口
 不同。无音频设备时仍走显式降级时间轴。
 
 ### 4.6 已迁入 music-service 的聚合路径

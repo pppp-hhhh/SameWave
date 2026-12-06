@@ -1,4 +1,6 @@
-//! SameWave —— 多平台音乐聚合播放器 CLI 入口。
+//! SameWave —— 多平台音乐聚合播放器入口。
+//!
+//! 无子命令时直接启动交互式 TUI；子命令继续提供脚本化 CLI。
 //!
 //! 命令：
 //! - sources    : 各平台登录状态
@@ -31,9 +33,9 @@ use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "SameWave",
+    name = "samewave",
     version,
-    about = "SameWave：多平台音乐聚合播放器（CLI）"
+    about = "SameWave：多平台音乐聚合播放器（默认启动 TUI）"
 )]
 struct Cli {
     /// 输出调试日志
@@ -44,8 +46,9 @@ struct Cli {
     #[arg(long, global = true)]
     kugou_live: bool,
 
+    /// 省略子命令时启动 TUI
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
 }
 
 #[derive(Subcommand, Debug)]
@@ -484,6 +487,17 @@ enum Command {
     },
 }
 
+impl Default for Command {
+    fn default() -> Self {
+        Self::Tui {
+            keyword: None,
+            quality: "320k".into(),
+            from: None,
+            only: None,
+        }
+    }
+}
+
 #[derive(Subcommand, Debug)]
 pub(crate) enum KugouSaltCommand {
     /// 从公开社区源获取三项签名材料并写入 macOS Keychain
@@ -787,11 +801,14 @@ pub(crate) enum LocalCommand {
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
-    let tui = matches!(&cli.command, Command::Tui { .. });
+    let tui = cli
+        .command
+        .as_ref()
+        .map_or(true, |command| matches!(command, Command::Tui { .. }));
     init_tracing(cli.verbose, tui);
     let kugou_live = cli.kugou_live || env_flag("KUGOU_LIVE");
 
-    match cli.command {
+    match cli.command.unwrap_or_default() {
         Command::Sources => app::cmd_sources(kugou_live).await,
         Command::Account {
             platform,
@@ -1037,11 +1054,25 @@ fn init_tracing(verbose: bool, tui: bool) {
 mod tests {
     use super::*;
 
+    fn command(cli: Cli) -> Command {
+        cli.command.expect("测试参数应包含子命令")
+    }
+
+    #[test]
+    fn launches_tui_when_no_subcommand_is_given() {
+        let cli = Cli::try_parse_from(["samewave"]).expect("无参数时不应报错");
+        assert!(cli.command.is_none());
+        assert!(matches!(
+            cli.command.unwrap_or_default(),
+            Command::Tui { .. }
+        ));
+    }
+
     #[test]
     fn parses_login_method_without_requiring_it() {
         let login = Cli::try_parse_from(["music", "login", "netease", "--method", "web-qr"])
             .expect("login 应接受 --method");
-        match login.command {
+        match command(login) {
             Command::Login { method, .. } => {
                 assert_eq!(method.as_deref(), Some("web-qr"));
             }
@@ -1049,7 +1080,7 @@ mod tests {
         }
 
         let login = Cli::try_parse_from(["music", "login", "qq"]).expect("login 平台参数应兼容");
-        match login.command {
+        match command(login) {
             Command::Login { method, .. } => assert_eq!(method, None),
             _ => panic!("应解析为 login"),
         }
@@ -1065,7 +1096,7 @@ mod tests {
             "--password-stdin",
         ])
         .expect("手机号密码参数应可解析");
-        match login.command {
+        match command(login) {
             Command::Login {
                 phone,
                 password_stdin,
@@ -1089,7 +1120,7 @@ mod tests {
             "Default",
         ])
         .expect("浏览器导入参数应可解析");
-        match login.command {
+        match command(login) {
             Command::Login {
                 method,
                 browser,
@@ -1108,7 +1139,7 @@ mod tests {
     fn parses_logout_and_refresh_commands() {
         let logout =
             Cli::try_parse_from(["music", "logout", "kugou"]).expect("logout 应接受平台参数");
-        match logout.command {
+        match command(logout) {
             Command::Logout { platform, all } => {
                 assert_eq!(platform, "kugou");
                 assert!(!all);
@@ -1118,14 +1149,14 @@ mod tests {
 
         let logout_all =
             Cli::try_parse_from(["music", "logout", "--all"]).expect("logout 应接受 --all");
-        match logout_all.command {
+        match command(logout_all) {
             Command::Logout { all, .. } => assert!(all),
             _ => panic!("应解析为 logout --all"),
         }
 
         let refresh =
             Cli::try_parse_from(["music", "refresh", "qq"]).expect("refresh 应接受平台参数");
-        match refresh.command {
+        match command(refresh) {
             Command::Refresh { platform } => assert_eq!(platform, "qq"),
             _ => panic!("应解析为 refresh"),
         }
@@ -1135,21 +1166,21 @@ mod tests {
     fn parses_only_for_search_play_and_tui() {
         let search = Cli::try_parse_from(["music", "search", "晴天", "--only", "netease"])
             .expect("search 应接受 --only");
-        match search.command {
+        match command(search) {
             Command::Search { only, .. } => assert_eq!(only.as_deref(), Some("netease")),
             _ => panic!("应解析为 search"),
         }
 
         let play = Cli::try_parse_from(["music", "play", "晴天", "--only", "qq"])
             .expect("play 应接受 --only");
-        match play.command {
+        match command(play) {
             Command::Play { only, .. } => assert_eq!(only.as_deref(), Some("qq")),
             _ => panic!("应解析为 play"),
         }
 
         let tui = Cli::try_parse_from(["music", "tui", "晴天", "--only", "kugou"])
             .expect("tui 应接受 --only");
-        match tui.command {
+        match command(tui) {
             Command::Tui { only, .. } => assert_eq!(only.as_deref(), Some("kugou")),
             _ => panic!("应解析为 tui"),
         }
@@ -1171,7 +1202,7 @@ mod tests {
     fn parses_recommend_radio_and_suggest() {
         let daily = Cli::try_parse_from(["music", "recommend", "daily", "-p", "qq", "-l", "9"])
             .expect("recommend daily 应可解析");
-        match daily.command {
+        match command(daily) {
             Command::Recommend {
                 platform,
                 action: RecommendCommand::Daily { limit },
@@ -1184,7 +1215,7 @@ mod tests {
 
         let radio = Cli::try_parse_from(["music", "radio", "tracks", "199", "-p", "qq"])
             .expect("radio tracks 应可解析");
-        match radio.command {
+        match command(radio) {
             Command::Radio {
                 platform,
                 action: RadioCommand::Tracks { id, limit },
@@ -1198,7 +1229,7 @@ mod tests {
 
         let hot = Cli::try_parse_from(["music", "suggest", "--hot", "-p", "qq"])
             .expect("suggest --hot 应可解析");
-        match hot.command {
+        match command(hot) {
             Command::Suggest {
                 keyword,
                 hot,
@@ -1228,7 +1259,7 @@ mod tests {
             "2",
         ])
         .expect("comment post 应可解析");
-        match comment.command {
+        match command(comment) {
             Command::Comment {
                 action:
                     CommentCommand::Post {
@@ -1257,7 +1288,7 @@ mod tests {
             "3",
         ])
         .expect("long-audio-tracks 应可解析");
-        match tracks.command {
+        match command(tracks) {
             Command::Radio {
                 platform,
                 action: RadioCommand::LongAudioTracks { id, limit },
@@ -1281,7 +1312,7 @@ mod tests {
             "--execute",
         ])
         .expect("migrate 应可解析");
-        match migrate.command {
+        match command(migrate) {
             Command::Migrate {
                 source_platform,
                 source_playlist_id,
@@ -1313,7 +1344,7 @@ mod tests {
             "10",
         ])
         .expect("playlist search 应可解析");
-        match search.command {
+        match command(search) {
             Command::Playlist {
                 platform,
                 action:
@@ -1335,7 +1366,7 @@ mod tests {
             "music", "playlist", "tracks", "3778678", "--limit", "5", "--offset", "2",
         ])
         .expect("playlist tracks 应可解析");
-        match tracks.command {
+        match command(tracks) {
             Command::Playlist {
                 platform,
                 action: PlaylistCommand::Tracks { id, limit, offset },
@@ -1350,7 +1381,7 @@ mod tests {
 
         let delete = Cli::try_parse_from(["music", "playlist", "delete", "3778678", "--yes"])
             .expect("playlist delete 应可解析");
-        match delete.command {
+        match command(delete) {
             Command::Playlist {
                 platform,
                 action: PlaylistCommand::Delete { id, yes },
@@ -1366,7 +1397,7 @@ mod tests {
             "music", "playlist", "liked", "-p", "netease", "--limit", "20", "--offset", "5",
         ])
         .expect("playlist liked 应可解析");
-        match liked.command {
+        match command(liked) {
             Command::Playlist {
                 platform,
                 action: PlaylistCommand::Liked { limit, offset },
@@ -1380,7 +1411,7 @@ mod tests {
 
         let like = Cli::try_parse_from(["music", "playlist", "like", "186016"])
             .expect("playlist like 应可解析");
-        match like.command {
+        match command(like) {
             Command::Playlist {
                 action: PlaylistCommand::Like { song_id },
                 ..
@@ -1390,7 +1421,7 @@ mod tests {
 
         let qq = Cli::try_parse_from(["music", "playlist", "--platform", "qq", "mine"])
             .expect("playlist --platform qq 应可解析");
-        match qq.command {
+        match command(qq) {
             Command::Playlist {
                 platform,
                 action: PlaylistCommand::Mine { .. },
@@ -1400,14 +1431,14 @@ mod tests {
 
         let account = Cli::try_parse_from(["music", "account", "qq"]).expect("account qq 应可解析");
         assert!(matches!(
-            account.command,
+            command(account),
             Command::Account { platform, .. } if platform == "qq"
         ));
 
         let netease_account =
             Cli::try_parse_from(["music", "account", "netease"]).expect("account netease 应可解析");
         assert!(matches!(
-            netease_account.command,
+            command(netease_account),
             Command::Account { platform, .. } if platform == "netease"
         ));
     }
@@ -1428,7 +1459,7 @@ mod tests {
             "5",
         ])
         .expect("song 参数应可解析");
-        match song.command {
+        match command(song) {
             Command::Song {
                 keyword,
                 pick,
@@ -1462,7 +1493,7 @@ mod tests {
             "3",
         ])
         .expect("song --from 应可解析");
-        match netease.command {
+        match command(netease) {
             Command::Song { from, .. } => assert_eq!(from.as_deref(), Some("netease")),
             _ => panic!("应解析为 song"),
         }
@@ -1477,7 +1508,7 @@ mod tests {
             "3",
         ])
         .expect("song --only 应可解析");
-        match only.command {
+        match command(only) {
             Command::Song { only, .. } => assert_eq!(only.as_deref(), Some("netease")),
             _ => panic!("应解析为 song"),
         }
@@ -1497,7 +1528,7 @@ mod tests {
             "5",
         ])
         .expect("album 参数应可解析");
-        match album.command {
+        match command(album) {
             Command::Album {
                 keyword,
                 pick,
@@ -1525,7 +1556,7 @@ mod tests {
             "3",
         ])
         .expect("artist 参数应可解析");
-        match artist.command {
+        match command(artist) {
             Command::Artist {
                 keyword,
                 only,

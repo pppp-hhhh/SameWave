@@ -13,4 +13,4 @@
 - [music-service](api/service.md)：并发聚合搜索、同一首歌匹配、换源解析、歌单迁移与账号会话巡检。
 - [music-store](api/store.md)：配置、TUI 播放会话快照、账号凭据的安全存储与权限控制。
 - [music-local](api/local.md)：本地目录扫描、音频标签、增量索引与播放列表导入导出。
-- [music-cli](api/cli.md)：`music` 二进制的命令、全局参数与退出码，含个人账号、喜欢列表/红心、每日推荐、统一登录、会话导入、刷新与登出。
+- [music-cli](api/cli.md)：`samewave` 二进制的命令、全局参数与退出码，含个人账号、喜欢列表/红心、每日推荐、统一登录、会话导入、刷新与登出。

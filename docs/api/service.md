@@ -8,7 +8,7 @@
 ---
 
 与平台无关的聚合调度层。CLI 的 `play` / `media` 与 TUI 搜索、目录、播放已经
-使用 `aggregate` 与 `switch`；`migrate` 已接入 CLI `music migrate`，默认
+使用 `aggregate` 与 `switch`；`migrate` 已接入 CLI `samewave migrate`，默认
 dry-run，`--execute` 才写入；`session` 仍作为库 API 提供。
 
 ## `music_service::aggregate`

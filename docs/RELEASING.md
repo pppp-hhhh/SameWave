@@ -49,7 +49,7 @@ tag 推送后，`.github/workflows/release.yml` 会构建：
 2. 创建并推送 `v*-beta.*` tag。
 3. 等待四个平台的构建任务通过。
 4. 打开 GitHub Releases 的 Draft，逐个下载资产并校验 SHA-256。
-5. 至少在本机执行一次 `music --help`、`music sources` 和 `music tui`。
+5. 至少在本机执行一次 `samewave --help`、`samewave sources` 和 `samewave`。
 6. 确认 Draft 内容无误后，再发布为公开 Pre-release。
 
 校验示例：
@@ -73,16 +73,18 @@ if ((Get-FileHash .\samewave-<tag>-x86_64-pc-windows-msvc.zip -Algorithm SHA256)
 解压后运行：
 
 ```bash
-./music tui
+./samewave
 ```
 
 Windows:
 
 ```powershell
-.\music.exe tui
+.\samewave.exe
 ```
 
-Linux 需要可用的 ALSA 运行时；macOS 与 Windows 使用系统音频后端。
+无参数会直接启动 TUI 并恢复上次队列。Linux 需要可用的 ALSA 运行时；
+macOS 与 Windows 使用系统音频后端。压缩包同时附带 `samewave-icon.png`，
+macOS 另有 `samewave.icns`，Windows 另有 `samewave.ico`。
 
 ## 已知限制
 
