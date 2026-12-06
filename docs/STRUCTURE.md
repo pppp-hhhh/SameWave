@@ -86,22 +86,22 @@
     │       ├── lyric_sync.rs           ✅ 歌词定位 / 偏移 / 逐字进度
     │       └── equalizer.rs            🔲 音效与响度（骨架）
     │
-    ├── music-service/                  🔲 骨架
+    ├── music-service/                  ✅ 完整
     │   ├── Cargo.toml
     │   └── src/
     │       ├── lib.rs
-    │       ├── aggregate.rs            聚合搜索
-    │       ├── switch.rs               换源调度
-    │       ├── migrate.rs              歌单迁移
-    │       └── session.rs              账号会话
+    │       ├── aggregate.rs            ✅ 并发聚合搜索
+    │       ├── switch.rs               ✅ 换源解析
+    │       ├── migrate.rs              ✅ 歌单迁移
+    │       └── session.rs              ✅ 账号会话巡检
     │
-    ├── music-store/                    ⚠️ 部分实现
+    ├── music-store/                    ✅ 完整
     │   ├── Cargo.toml
     │   └── src/
     │       ├── lib.rs
-    │       ├── config.rs               🔲 配置文件（骨架）
+    │       ├── config.rs               ✅ 配置 / 默认值 / 迁移 / 文件锁
     │       ├── persist.rs              ✅ TUI 播放会话快照（原子写入 + 0600）
-    │       └── credential.rs           🔲 凭据安全存储（骨架）
+    │       └── credential.rs           ✅ 凭据安全存储（钥匙串 / 加密 / 明文）
     │
     ├── music-local/                    ✅ 完整
     │   ├── Cargo.toml
@@ -200,7 +200,16 @@
 
 ### music-service / music-store / music-local
 
-`music-service` 目前仍只有模块划分与接口规划，没有实现。
+`music-service` 已实现：
+
+- `aggregate`：按平台顺序并发搜索，单平台失败隔离，平台内去重；
+- `switch`：探测目标、匹配候选、完整源优先、试听兜底并取流；
+- `migrate`：读取源歌单全量曲目，逐首匹配，dry-run 或新建目标歌单后分批加歌；
+- `session`：并发巡检登录态，区分已登录 / 过期 / 匿名 / 检查失败。
+
+CLI 的 `play` / `media` 与 TUI 搜索、目录、播放已改用 `aggregate` / `switch`；
+`migrate` 与 `session` 已作为库 API 提供，CLI 命令尚未接入。公开 API 见
+[api/service.md](api/service.md)。
 
 `music-local` 已实现本地音乐库：递归扫描 MP3 / FLAC / M4A / AAC / OGG / WAV /
 APE 等常见格式，使用 `lofty` 读取 ID3、Vorbis Comment 与 MP4 标签；标签缺失时
@@ -210,20 +219,28 @@ APE 等常见格式，使用 `lofty` 读取 ID3、Vorbis Comment 与 MP4 标签�
 `music_player::queue::PlayQueue`，并通过 `AudioPlayer::load_file` 直接读盘解码。
 播放列表支持 M3U/M3U8 与纯文本导入导出，导入时按路径或标题 + 歌手匹配本地库。
 
-`music-store` 的 `persist` 已实现 TUI 播放会话快照：保存队列、当前曲目、队列选中
-位置、播放进度、音量、循环与随机状态，默认写入
-`~/.config/music-player/tui-session.json`。写入采用临时文件 + rename，Unix 下文件
-权限 `0600`、新建父目录 `0700`。只保存 `Track` 元数据与播放位置，不保存播放直链、
-Cookie 或账号凭据；空队列会清理旧快照。`config` / `credential` 仍是骨架。
+`music-store` 已实现三块状态：
+
+- `config`：平台惯例路径、逐字段默认值、`config_version` 迁移、`.lock` 串行化；
+- `persist`：TUI 播放会话快照，默认写入
+  `~/.config/music-player/tui-session.json`；
+- `credential`：系统钥匙串 > AES-256-GCM 加密文件 > 显式明文，按平台白名单
+  校验字段，`Debug` 脱敏。
+
+配置、会话与凭据写入均采用临时文件 + rename；Unix 下文件权限 `0600`、新建目录
+`0700`。只保存偏好、`Track` 元数据与必要登录字段，不保存播放直链或原始 Cookie。
+现有适配器仍使用各自的 Cookie/token 文件，`CredentialStore` 尚未接管其落盘。
+公开 API 见 [api/store.md](api/store.md)。
 
 ### music-cli —— 命令行入口
 
-CLI 与 TUI 共用平台注册、平台范围解析、并发搜索与换源解析。`app.rs` 只保留跨命令
-共享能力，具体命令在 `app/commands/` 下按领域拆分：
+CLI 与 TUI 共用平台注册与平台范围解析；并发搜索与换源解析已下沉到
+`music-service`。`app.rs` 只保留跨命令共享能力，具体命令在 `app/commands/`
+下按领域拆分：
 
 - `platform_order` —— 把 `--only` / `--from` 归一成搜索平台列表
-- `search_all` —— 并发搜索多平台（将来 → `music-service/aggregate.rs`）
-- `cmd_play` 的换源段 —— 探测失败后的重新匹配（将来 → `music-service/switch.rs`）
+- 搜索命令与 TUI 搜索/目录 —— 调用 `music_service::aggregate::search_all`
+- `cmd_play` 与 TUI 播放 —— 调用 `music_service::switch::resolve_playable`
 
 `system` / `login` / `playlist` / `account` / `discovery` / `media` / `play` /
 `local` 各自负责一类命令；歌单与账号的通用渲染仍在对应领域模块内，避免跨层反向依赖。
@@ -247,6 +264,7 @@ music-cli
   ├── music-core
   ├── music-adapter
   ├── music-matcher
+  ├── music-service
   ├── music-player
   ├── music-store
   └── music-local
@@ -274,10 +292,11 @@ music-matcher ── music-core
 ### 4.1 搜索流（已实现）
 
 ```
-CLI: cmd_search
+CLI / TUI: 搜索命令
   ├─> --only / --from -> platform_order() 决定参与搜索的平台
   └─> SearchQuery { keyword, category, limit }
-        └─> [并发] Platform::search()  × N（--only 时为 1）
+        └─> music_service::aggregate::search_all()
+              └─> [并发] Platform::search()  × N（--only 时为 1）
               └─> 网易云网页版 / QQ Web / 酷狗 live
                     └─> 请求平台接口并映射为 Vec<SearchHit>
   <── 按平台分组打印
@@ -290,11 +309,12 @@ CLI: cmd_search
 ### 4.2 播放与换源流（已实现）
 
 ```
-CLI: cmd_play
+CLI / TUI: 播放
   │
-  ├─ 1. 并发搜索（category = Song），取首选平台第一条为目标
+  ├─ 1. music_service::aggregate::search_all()（category = Song），取首选平台第一条为目标
   │
-  ├─ 2. probe(target)  ──────────────> Availability
+  ├─ 2. music_service::switch::resolve_playable()
+  │        ├─ probe(target)  ────────> Availability
   │        ├─ Playable      → 直接取流
   │        └─ 其他          → 进入换源
   │
@@ -438,16 +458,17 @@ TUI: music tui -> F 打开本地库
 引用，不复制音频。TUI 的本地库浏览只读索引，不执行扫描；目录扫描仍由
 `music local scan` 完成。无音频设备时仍走显式降级时间轴。
 
-### 4.6 将来迁入 music-service 后
+### 4.6 已迁入 music-service 的聚合路径
 
 ```
-music-cli  ──>  music-service::aggregate::search_all()
-           ──>  music-service::switch::resolve_playable()
+music-cli / TUI  ──>  music-service::aggregate::search_all()
+                 ──>  music-service::switch::resolve_playable()
                         └─> music-adapter（各平台）
                         └─> music-matcher
 ```
 
-CLI 与将来的 GUI 共用同一套实现，不再各写一份。
+CLI、TUI 与将来的 GUI 共用同一套实现，不再各写一份。`migrate` 与 `session`
+也已实现，等待 CLI 命令或 GUI 接入。
 
 ## 五、关键设计约束
 

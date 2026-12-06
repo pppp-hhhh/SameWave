@@ -11,6 +11,7 @@
 - [酷狗音乐](api/kugou.md)：`kugou` 参数构造、`kugou::live` 社区网关、搜索/详情/MV/评论/榜单/推荐/电台/搜索建议、歌单读写、账号扩展、扫码/手机验证码/微信登录与会话导入、设备注册（`register_device`）。
 - [QQ 音乐](api/qq.md)：`qq` 参数构造与 `qq::live` 社区 Web 接入，覆盖搜索、歌曲/专辑/歌手详情、取流、歌词与歌词检索、评论、相似歌曲、歌单、歌单广场、推荐、电台、搜索建议、热搜、账户、扫码登录与 Cookie 导入。
 - [music-player](api/player.md)：播放队列、歌词同步、音频播放线程与快照。
-- [music-store](api/store.md)：TUI 播放会话快照的读写与权限控制。
+- [music-service](api/service.md)：并发聚合搜索、换源解析、歌单迁移与账号会话巡检。
+- [music-store](api/store.md)：配置、TUI 播放会话快照、账号凭据的安全存储与权限控制。
 - [music-local](api/local.md)：本地目录扫描、音频标签、增量索引与播放列表导入导出。
 - [music-cli](api/cli.md)：`music` 二进制的命令、全局参数与退出码，含个人账号、喜欢列表/红心、每日推荐、统一登录、会话导入、刷新与登出。

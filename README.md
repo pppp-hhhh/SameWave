@@ -8,7 +8,7 @@ SameWave 是一个多平台音乐聚合播放器，Rust 实现。默认已接入
 登录自己在网易云音乐、酷狗音乐、QQ音乐上的账号，用一个界面解决两件事：
 
 1. **单曲换源** —— 这首歌在当前平台没版权，自动去另一个平台找同一首歌并播放；
-2. **歌单迁移** —— 收藏分散在三个平台，把它合到一处（规划中）。
+2. **歌单迁移** —— 收藏分散在三个平台，把它合到一处（`music-service` 已提供迁移 API，CLI 命令待接入）。
 
 个人自用工具，不分发账号凭据、不对外提供内容服务。合规边界见 [docs/STRUCTURE.md](docs/STRUCTURE.md) 与根目录的《音乐平台API调研报告.md》。
 
@@ -21,8 +21,8 @@ SameWave 是一个多平台音乐聚合播放器，Rust 实现。默认已接入
 | `music-adapter` | ⚠️ 部分 | 网易云固定网页版；酷狗公开接口默认启用；QQ 默认社区 Web |
 | `music-cli` | ✅ 可运行 | `sources` / `categories` / `login` / `logout` / `refresh` / `account` / `playlist` / `search` / `play` / `tui` |
 | `music-player` | ⚠️ 部分 | 播放队列、歌词同步、rodio 音频线程已实现；`equalizer` 仍是骨架 |
-| `music-service` | 🔲 骨架 | 聚合与换源逻辑目前仍在 `music-cli` 内 |
-| `music-store` | 🔲 骨架 | 配置、持久化、凭据均未实现 |
+| `music-service` | ✅ 完整 | 聚合搜索、换源解析、歌单迁移与会话巡检已实现；CLI 已使用聚合/换源 |
+| `music-store` | ✅ 完整 | 配置、TUI 播放会话、凭据安全存储已实现 |
 | `music-local` | ✅ 完整 | 本地扫描、标签、索引查询与播放列表导入导出 |
 
 > **重要**：默认路径会联网。网易云网页版匿名即可搜索，扫码登录后复用 Cookie；
@@ -344,8 +344,8 @@ $ cargo run -- play 晴天
     │       └── utils/          跨平台公共工具
     ├── music-matcher/          跨平台同一首歌匹配
     ├── music-player/           播放内核（队列/歌词/音频已实现，音效骨架）
-    ├── music-service/          聚合调度（骨架）
-    ├── music-store/            本地状态层（骨架）
+    ├── music-service/          聚合调度（搜索/换源/迁移/会话）
+    ├── music-store/            本地状态层（配置/会话/凭据）
     ├── music-local/            本地音乐库
     └── music-cli/              命令行入口
 ```
