@@ -73,7 +73,7 @@
 | 歌曲评论 | `/mcomment/v1/cmtlist` | — | POST |
 | 相似歌曲 | `/v3/album_audio/related` | `openapi.kugou.com` | GET |
 | 官方榜单列表 / 详情 / 曲目 | `/ocean/v6/rank/list`、`/ocean/v6/rank/info`、`/openapi/kmr/v2/rank/audio` | `openapi.kugou.com` 等 | GET / POST |
-| 歌单广场 | `/v2/get_special_list` | `pubsongs.kugou.com` | POST |
+| 歌单广场 | `/v2/special_recommend` | `specialrec.service.kugou.com` | POST |
 | 每日推荐 / 私人 FM | `/everyday_song_recommend`、`/v1/rcmd_list` | `everydayrec.service.kugou.com`、`fm.service.kugou.com` | POST |
 | 场景音乐 | `/scene/v1/scene/audio_list` | — | POST |
 | 电台 / 长音频 | `/v1/class_fm_song`、`/v1/app_song_list_offset`、`/longaudio/v1/album/list`、`/longaudio/v2/album_audios` | `fm.service.kugou.com` 等 | POST / GET |
@@ -121,8 +121,9 @@ CLI 会提示重新运行 `music login kugou` 扫码。过期后可运行
 `timelen`（毫秒）。映射层会拆掉与歌手匹配的前缀，并统一换算为秒。
 
 公开曲目列表还可能返回 `shield=1` 且没有 `hash` 的下架占位行。映射层跳过
-这类行，所以“详情标注曲目数”可能大于“实际加载曲目数”；TUI 会明确显示
-`N 首（M 首下架/无音源）`，不会把占位行当成可播放曲目。
+这类行，但分页按上游原始行数推进，不会因短页提前停止，所以“详情标注
+曲目数”可能大于“实际加载曲目数”；TUI 会明确显示 `M 首未加载（可能下架、
+无音源或上游分页未返回）`，不会把占位行当成可播放曲目。
 
 账号页的歌单数来自“我的歌单”；如果列表中出现「我喜欢」「我喜欢听的歌」
 或「我喜欢的音乐」，其曲目数会作为收藏歌曲数展示，否则保持未知。
@@ -153,9 +154,20 @@ music playlist -p kugou unsubscribe <id>
 music playlist -p kugou delete <id> --yes
 ```
 
+歌单广场的 `--cat` 同时接受数字 `categoryid` 与常用名称别名：`全部`/`推荐`、
+`华语`/`国语`、`流行`、`古风`、`民谣`、`摇滚`、`电子`、`说唱`、`轻音乐`、
+`粤语`、`日语`、`韩语`、`hires` 等。`华语` 映射到 `categoryid=84`，
+与网易云的分类叫法保持可用。
+
 歌单写操作走云歌单接口：新建/改名/描述/标签/收藏需要登录态与网关签名材料；
 加歌与删歌会先读取曲目详情补齐 `album_id`、`album_audio_id`、`mixsongid`
 或原始 `fileid`。接口成功码与空数据都会校验，失败不会伪装成功。
+
+公开歌单曲目按上游原始行数推进 `begin_idx`，不会因为某一页映射后少于
+`pagesize` 就提前停止。`shield=1` 占位行仍然跳过，但不会影响后续分页；
+详情标注 `147` 首、实际加载 `143` 首时，差异来自 4 行下架占位，而不是漏页。
+官方榜单曲目也按原始行数判断末页，`data.songlist[]` 中无法映射的记录不会
+导致提前结束。
 
 ## 扫码登录
 
@@ -404,6 +416,8 @@ cargo test -p music-adapter kugou::live
 `kugou::live::login` 另有二维码创建、轮询状态、会话落盘与签名错误测试。
 `kugou::live::register` 使用固定加密/响应 fixture 覆盖 AES 往返、RSA
 公钥、设备字段回退、字符串 `status` 与错误文案；不访问真实注册接口。
+`playlist_tests` 另覆盖短页混入 `shield` 占位行时继续分页，以及歌单广场
+`华语` / `国语` / `流行` 等名称到 `categoryid` 的离线映射。
 
 2026-12-05 另做过一次匿名只读复测：单曲、专辑、歌手、歌单、MV、歌词条目
 六类搜索均返回真实结果，时长与歌手字段正确；权益探测与取流触发 SSA

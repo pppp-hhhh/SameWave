@@ -4,7 +4,7 @@ use super::test_support::test_config;
 use super::KugouLivePlatform;
 use music_core::{Platform, PlatformError, VipStatus};
 use serde_json::{json, Value};
-use wiremock::matchers::{header, method, path};
+use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 async fn mount_get(server: &MockServer, endpoint: &str, body: Value) {
@@ -22,6 +22,32 @@ async fn mount_post(server: &MockServer, endpoint: &str, router: &str, body: Val
         .respond_with(ResponseTemplate::new(200).set_body_json(body))
         .mount(server)
         .await;
+}
+
+async fn mount_track_page(server: &MockServer, begin_idx: usize, rows: Value) {
+    Mock::given(method("GET"))
+        .and(path("/pubsongs/v2/get_other_list_file_nofilt"))
+        .and(query_param("begin_idx", begin_idx.to_string()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "status": 1,
+            "error_code": 0,
+            "data": { "info": rows }
+        })))
+        .mount(server)
+        .await;
+}
+
+fn song_row(index: usize) -> Value {
+    json!({
+        "FileHash": format!("{index:032X}"),
+        "SongName": format!("曲目{index}"),
+        "SingerName": "测试歌手",
+        "Duration": 200
+    })
+}
+
+fn song_rows(range: std::ops::Range<usize>) -> Value {
+    Value::Array(range.map(song_row).collect())
 }
 
 #[tokio::test]
@@ -344,4 +370,70 @@ async fn public_tracks_skip_shield_placeholders() {
     assert_eq!(tracks.len(), 2);
     assert_eq!(tracks[0].title, "可用曲目");
     assert_eq!(tracks[1].title, "另一首");
+}
+
+#[tokio::test]
+async fn public_tracks_continue_after_short_page_and_shield_rows() {
+    let server = MockServer::start().await;
+    let mut short_page = song_rows(60..88);
+    short_page
+        .as_array_mut()
+        .expect("测试页应为数组")
+        .push(json!({ "fileid": 56, "shield": 1 }));
+
+    mount_track_page(&server, 0, song_rows(0..30)).await;
+    mount_track_page(&server, 30, song_rows(30..60)).await;
+    mount_track_page(&server, 60, short_page).await;
+    mount_track_page(&server, 89, song_rows(89..119)).await;
+    mount_track_page(&server, 119, song_rows(119..147)).await;
+    mount_track_page(&server, 118, song_rows(118..146)).await;
+    mount_track_page(&server, 146, json!([])).await;
+    mount_track_page(&server, 147, json!([])).await;
+
+    let platform = KugouLivePlatform::new(test_config(server.uri(), Some("user-token"))).unwrap();
+    let tracks = platform
+        .playlist_tracks("collection-test", 0, None)
+        .await
+        .expect("应继续拉取短页之后的曲目");
+    assert_eq!(tracks.len(), 146);
+    assert_eq!(
+        tracks.last().map(|track| track.title.as_str()),
+        Some("曲目146")
+    );
+
+    let tail = platform
+        .playlist_tracks("collection-test", 118, Some(40))
+        .await
+        .expect("偏移应继续读取尾部");
+    assert_eq!(tail.len(), 28);
+    assert_eq!(tail[0].title, "曲目118");
+    assert_eq!(
+        tail.last().map(|track| track.title.as_str()),
+        Some("曲目145")
+    );
+}
+
+#[test]
+fn square_category_accepts_netease_names_and_category_ids() {
+    use super::playlist::category_id;
+
+    for (name, expected) in [
+        ("华语", 84),
+        ("国语", 84),
+        ("流行", 9),
+        ("古风", 574),
+        ("民谣", 83),
+        ("摇滚", 27),
+        ("电子", 33),
+        ("说唱", 31),
+        ("轻音乐", 34),
+        ("粤语", 19),
+        ("日语", 21),
+        ("韩语", 23),
+        ("全部", 0),
+    ] {
+        assert_eq!(category_id(name).expect("分类别名应有效"), expected);
+    }
+    assert_eq!(category_id("84").expect("数字分类应有效"), 84);
+    assert!(category_id("不存在的分类").is_err());
 }

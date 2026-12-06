@@ -415,6 +415,60 @@ async fn rank_and_square_are_mapped_to_playlists() {
     assert_eq!(square[0].title, "华语经典");
 }
 
+fn rank_row(hash: &str) -> Value {
+    json!({ "name": format!("歌曲 {hash}"), "hash": hash, "duration": 200 })
+}
+
+#[tokio::test]
+async fn rank_tracks_keep_paging_after_a_page_with_placeholders() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path(rank::ENDPOINT_AUDIO))
+        .respond_with(|request: &wiremock::Request| {
+            let body: Value = serde_json::from_slice(request.body.as_ref()).unwrap();
+            let page = body.get("page").and_then(Value::as_u64).unwrap_or(1);
+            let data = match page {
+                1 => {
+                    let mut rows = (0..28)
+                        .map(|index| rank_row(&format!("p1-{index}")))
+                        .collect::<Vec<_>>();
+                    rows.push(json!({ "shield": 1 }));
+                    rows.push(json!({ "name": "占位", "shield": 1 }));
+                    Value::Array(rows)
+                }
+                2 => {
+                    let mut rows = (0..4)
+                        .map(|index| rank_row(&format!("p2-{index}")))
+                        .collect::<Vec<_>>();
+                    rows.push(json!({ "shield": 1 }));
+                    Value::Array(rows)
+                }
+                _ => Value::Array(Vec::new()),
+            };
+            ResponseTemplate::new(200).set_body_json(ok(data))
+        })
+        .mount(&server)
+        .await;
+    let config = test_config(server.uri(), Some("token"));
+    let client = super::client::KugouClient::new(&config).unwrap();
+    let tracks = rank::playlist_tracks(&client, &config, "rank:1", 0, None)
+        .await
+        .unwrap();
+    assert_eq!(tracks.len(), 32);
+    let pages = server
+        .received_requests()
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|request| request.url.path() == rank::ENDPOINT_AUDIO)
+        .filter_map(|request| {
+            let body: Value = serde_json::from_slice(request.body.as_ref()).ok()?;
+            body.get("page").and_then(Value::as_u64)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(pages, vec![1, 2]);
+}
+
 #[tokio::test]
 async fn recommendations_and_search_helpers_parse_fixtures() {
     let server = MockServer::start().await;

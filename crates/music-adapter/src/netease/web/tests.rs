@@ -68,6 +68,44 @@ async fn anonymous_search_returns_web_results() {
 }
 
 #[tokio::test]
+async fn search_retries_after_rate_limit() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/api/cloudsearch/pc"))
+        .respond_with(ResponseTemplate::new(429))
+        .up_to_n_times(1)
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/cloudsearch/pc"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "code": 200,
+            "result": {
+                "songs": [{
+                    "id": 1,
+                    "name": "晴天",
+                    "ar": [{"name": "周杰伦"}],
+                    "al": {"name": "叶惠美"},
+                    "dt": 269000
+                }],
+                "songCount": 1
+            }
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let platform = NeteaseWebPlatform::new(config(&server, None)).unwrap();
+    let hits = platform
+        .search(&SearchQuery::new("晴天", SearchCategory::Song, 3))
+        .await
+        .expect("限流退避后应返回结果");
+    assert_eq!(hits.len(), 1);
+    assert_eq!(server.received_requests().await.unwrap().len(), 2);
+}
+
+#[tokio::test]
 async fn playlist_search_uses_type_1000_and_offset() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))

@@ -235,7 +235,7 @@ music kugou-device register   # 调用官方注册接口刷新 dfid
 | `detail` / `album_detail` / `artist_detail` | `/v1/audio/audio`、`/kmr/v2/albums`、`/kmr/v1/album_audio/lite`、`/kmr/v3/author`、`/kmr/v1/audio_group/author`、`/kmr/v1/author/albums` | 歌曲、专辑（含曲目）、歌手（含热门歌曲/专辑）；专辑/歌手曲目使用嵌套提取 |
 | `mv_detail` | `/v1/video`、`/v2/interface/index`；`kmr.service.kugou.com`、`trackermv.kugou.com` | 240/480/720/1080/2160 清晰度与直链；`downurl` / `backupdownurl` 都兼容 |
 | `comments` / `similar_tracks` | `/mcomment/v1/cmtlist`、`/v3/album_audio/related` | 评论目标用真实 `MixSongID`；相似歌曲过滤原曲 |
-| `ranking_boards` | `/ocean/v6/rank/list`、`/ocean/v6/rank/info`、`/openapi/kmr/v2/rank/audio` | 榜单映射为 `rank:<id>` 歌单；曲目数读 `extra.resp.all_total` |
+| `ranking_boards` | `/ocean/v6/rank/list`、`/ocean/v6/rank/info`、`/openapi/kmr/v2/rank/audio` | 榜单映射为 `rank:<id>` 歌单；曲目数读 `extra.resp.all_total`；曲目分页按原始行数判断末页 |
 | `recommended_tracks` / `personal_fm` / `recommended_playlists` | `/everyday_song_recommend`、`/v1/rcmd_list`、歌单广场 | 每日推荐、私人 FM、推荐歌单；FM 曲目在 `data[].rcmdlist[]` |
 | `suggestions` / `hot_searches` | `/v2/getSearchTip`、`/api/v3/search/hot_tab` | 建议字段 `RecordDatas[].HintInfo`；默认词读 `data.fallback` |
 | `radio_list` / `radio_tracks` | `/v1/class_fm_song`、`/v1/app_song_list_offset` | FM 列表在 `data.class_list[].fmlist[]`，曲目在 `data[].songs[]` |
@@ -295,8 +295,15 @@ async fn my_playlists(
 `albuminfo.name` 和 `cover`；映射层会拆掉与歌手匹配的前缀并换算为秒。
 
 公开曲目列表可能混入 `shield=1` 且没有 `hash` 的下架占位行。这类行没有
-可播放主键，映射层会跳过；因此“详情标注曲目数”可能大于“实际加载曲目数”。
-TUI 会显示 `N 首（M 首下架/无音源）`，并把差异写入日志，不会用占位行伪造曲目。
+可播放主键，映射层会跳过；分页按上游原始行数推进，不会因短页提前停止。
+因此“详情标注曲目数”可能大于“实际加载曲目数”，但差异只来自确实跳过的
+占位行。TUI 会显示 `M 首未加载（可能下架、无音源或上游分页未返回）`，
+不会用占位行伪造曲目。
+
+歌单广场 `playlist_square(cat, order, limit, offset)` 的 `cat` 既可以是数字
+`categoryid`，也支持 `全部` / `推荐`、`华语` / `国语`、`流行`、`古风`、
+`民谣`、`摇滚`、`电子`、`说唱`、`轻音乐`、`粤语`、`日语`、`韩语`、
+`hires` 等名称；`华语` 映射为 `categoryid=84`。
 
 `my_playlists` 和用户歌单曲目需要有效 token。`20017` / `20018` 表示登录
 信息失效，映射为 `Unauthorized`，CLI 会提示重新扫码。可先尝试

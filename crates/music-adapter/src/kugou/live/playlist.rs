@@ -128,6 +128,8 @@ pub async fn my_playlists(
     let mut page = offset / PAGE_SIZE + 1;
     let mut skip = offset % PAGE_SIZE;
     let mut out = Vec::new();
+    let mut fetched = 0usize;
+    let mut previous_page: Option<Vec<Value>> = None;
 
     loop {
         let body = json!({
@@ -146,17 +148,24 @@ pub async fn my_playlists(
         let envelope = client
             .post(ENDPOINT_MY_PLAYLISTS, params, &body, Some(ROUTER_CLOUDLIST))
             .await?;
+        let raw_page = raw_page_items(&envelope.data);
+        let raw_count = raw_page.iter().filter(|item| item.is_object()).count();
+        if raw_count == 0 || previous_page.as_ref() == Some(&raw_page) {
+            break;
+        }
+        previous_page = Some(raw_page);
         let mut page_items = playlists_from_value(&envelope.data);
-        let count = page_items.len();
         if skip > 0 {
             let drain = skip.min(page_items.len());
             page_items.drain(0..drain);
             skip -= drain;
         }
         out.extend(page_items);
+        fetched = fetched.saturating_add(raw_count);
 
         if limit.is_some_and(|limit| out.len() >= limit)
-            || count < page_size
+            || raw_count == 0
+            || fetched >= MAX_RESULTS
             || out.len() >= MAX_RESULTS
         {
             break;
@@ -310,6 +319,8 @@ async fn public_raw_values(
     let mut current = offset;
     let page_size = PAGE_SIZE;
     let mut out = Vec::new();
+    let mut fetched = 0usize;
+    let mut previous_page: Option<Vec<Value>> = None;
     loop {
         let params = BTreeMap::from([
             ("area_code".to_string(), "1".to_string()),
@@ -326,11 +337,21 @@ async fn public_raw_values(
             ("global_collection_id".to_string(), playlist_id.to_string()),
         ]);
         let envelope = client.get(ENDPOINT_PUBLIC_TRACKS, params, None).await?;
+        let raw_page = raw_page_items(&envelope.data);
+        let raw_count = raw_page.iter().filter(|item| item.is_object()).count();
+        if raw_count == 0 || previous_page.as_ref() == Some(&raw_page) {
+            break;
+        }
+        previous_page = Some(raw_page);
         let page = raw_song_values(&envelope.data);
-        let count = page.len();
         out.extend(page);
-        current = current.saturating_add(count);
-        if count == 0 || limit.is_some_and(|limit| out.len() >= limit) || count < page_size {
+        current = current.saturating_add(raw_count.max(1));
+        fetched = fetched.saturating_add(raw_count);
+        if raw_count == 0
+            || limit.is_some_and(|limit| out.len() >= limit)
+            || fetched >= MAX_RESULTS
+            || out.len() >= MAX_RESULTS
+        {
             break;
         }
     }
@@ -357,6 +378,8 @@ async fn user_raw_values(
     let mut page = offset / page_size + 1;
     let mut skip = offset % page_size;
     let mut out = Vec::new();
+    let mut fetched = 0usize;
+    let mut previous_page: Option<Vec<Value>> = None;
     loop {
         let body = json!({
             "listid": playlist_id,
@@ -377,15 +400,25 @@ async fn user_raw_values(
                 Some(ROUTER_CLOUDLIST),
             )
             .await?;
+        let raw_page = raw_page_items(&envelope.data);
+        let raw_count = raw_page.iter().filter(|item| item.is_object()).count();
+        if raw_count == 0 || previous_page.as_ref() == Some(&raw_page) {
+            break;
+        }
+        previous_page = Some(raw_page);
         let mut page_items = raw_song_values(&envelope.data);
-        let count = page_items.len();
         if skip > 0 {
             let drain = skip.min(page_items.len());
             page_items.drain(0..drain);
             skip -= drain;
         }
         out.extend(page_items);
-        if count == 0 || limit.is_some_and(|limit| out.len() >= limit) || count < page_size {
+        fetched = fetched.saturating_add(raw_count);
+        if raw_count == 0
+            || limit.is_some_and(|limit| out.len() >= limit)
+            || fetched >= MAX_RESULTS
+            || out.len() >= MAX_RESULTS
+        {
             break;
         }
         page += 1;
@@ -408,12 +441,62 @@ fn raw_song_values(data: &Value) -> Vec<Value> {
         .collect()
 }
 
-fn category_id(cat: &str) -> Result<i64, PlatformError> {
+pub(super) fn category_id(cat: &str) -> Result<i64, PlatformError> {
     match cat.trim().to_ascii_lowercase().as_str() {
         "" | "全部" | "推荐" | "all" | "recommend" => Ok(0),
         "hires" | "hi-res" | "hi_res" | "high" => Ok(11292),
+        "华语" | "国语" | "中文" | "mandarin" => Ok(84),
+        "欧美" | "英语" | "英文" | "english" | "western" => Ok(20),
+        "粤语" | "cantonese" => Ok(19),
+        "日语" | "japanese" => Ok(21),
+        "韩语" | "korean" => Ok(23),
+        "闽南语" => Ok(22),
+        "小语种" => Ok(24),
+        "法语" | "french" => Ok(570),
+        "流行" | "pop" => Ok(9),
+        "古风" => Ok(574),
+        "电子" | "electronic" => Ok(33),
+        "民谣" | "folk" => Ok(83),
+        "摇滚" | "rock" => Ok(27),
+        "说唱" | "rap" | "hiphop" | "hip-hop" => Ok(31),
+        "r&b" | "rnb" => Ok(30),
+        "古典" | "classical" => Ok(28),
+        "乡村" | "country" => Ok(15),
+        "爵士" | "jazz" => Ok(32),
+        "新世纪" => Ok(650),
+        "布鲁斯" | "blues" => Ok(94),
+        "拉丁" | "latin" => Ok(1057),
+        "轻音乐" => Ok(34),
+        "中国传统" => Ok(1108),
+        "金属" | "metal" => Ok(29),
+        "雷鬼" | "reggae" => Ok(92),
+        "另类" | "独立" | "另类独立" => Ok(1078),
+        "后摇" => Ok(1079),
+        "中国风" => Ok(11),
+        "精选" => Ok(1084),
+        "经典" => Ok(12),
+        "网络" => Ok(35),
+        "游戏" | "game" => Ok(74),
+        "dj" | "dj热碟" => Ok(17),
+        "情歌" | "情歌对唱" => Ok(68),
+        "舞曲" | "dance" => Ok(10),
+        "ktv" => Ok(72),
+        "影视" => Ok(79),
+        "翻唱" => Ok(638),
+        "acg" => Ok(77),
+        "现场" | "live" => Ok(680),
+        "综艺" => Ok(80),
+        "儿童" => Ok(1110),
+        "器乐" | "器乐演奏" => Ok(682),
+        "官方歌单" => Ok(1085),
+        "铃声" => Ok(629),
         other => other.parse::<i64>().map_err(|_| {
-            PlatformError::bad_response(ID, format!("未知歌单分类 {other}；可传数字 category_id"))
+            PlatformError::bad_response(
+                ID,
+                format!(
+                    "未知歌单分类 {other}；可传数字 category_id，或使用华语/国语/流行/古风/民谣/摇滚/电子/说唱/轻音乐/日语/韩语/粤语等名称"
+                ),
+            )
         }),
     }
 }
@@ -427,6 +510,8 @@ async fn public_tracks(
     let mut current = offset;
     let page_size = PAGE_SIZE;
     let mut out = Vec::new();
+    let mut fetched = 0usize;
+    let mut previous_page: Option<Vec<Value>> = None;
     loop {
         let params = BTreeMap::from([
             ("area_code".to_string(), "1".to_string()),
@@ -443,14 +528,20 @@ async fn public_tracks(
             ("global_collection_id".to_string(), playlist_id.to_string()),
         ]);
         let envelope = client.get(ENDPOINT_PUBLIC_TRACKS, params, None).await?;
+        let raw_page = raw_page_items(&envelope.data);
+        let raw_count = raw_page.iter().filter(|item| item.is_object()).count();
+        if raw_count == 0 || previous_page.as_ref() == Some(&raw_page) {
+            break;
+        }
+        previous_page = Some(raw_page);
         let page = decode_songs(&envelope.data)?;
         tracing::debug!(songs = page.len(), "酷狗公开歌单曲目已解析");
-        let count = page.len();
         out.extend(page);
-        current = current.saturating_add(count);
-        if count == 0
+        current = current.saturating_add(raw_count.max(1));
+        fetched = fetched.saturating_add(raw_count);
+        if raw_count == 0
             || limit.is_some_and(|limit| out.len() >= limit)
-            || count < page_size
+            || fetched >= MAX_RESULTS
             || out.len() >= MAX_RESULTS
         {
             break;
@@ -479,6 +570,8 @@ async fn user_tracks(
     let mut page = offset / page_size + 1;
     let mut skip = offset % page_size;
     let mut out = Vec::new();
+    let mut fetched = 0usize;
+    let mut previous_page: Option<Vec<Value>> = None;
 
     loop {
         let body = json!({
@@ -500,17 +593,23 @@ async fn user_tracks(
                 Some(ROUTER_CLOUDLIST),
             )
             .await?;
+        let raw_page = raw_page_items(&envelope.data);
+        let raw_count = raw_page.iter().filter(|item| item.is_object()).count();
+        if raw_count == 0 || previous_page.as_ref() == Some(&raw_page) {
+            break;
+        }
+        previous_page = Some(raw_page);
         let mut page_items = decode_songs(&envelope.data)?;
-        let count = page_items.len();
         if skip > 0 {
             let drain = skip.min(page_items.len());
             page_items.drain(0..drain);
             skip -= drain;
         }
         out.extend(page_items);
-        if count == 0
+        fetched = fetched.saturating_add(raw_count);
+        if raw_count == 0
             || limit.is_some_and(|limit| out.len() >= limit)
-            || count < page_size
+            || fetched >= MAX_RESULTS
             || out.len() >= MAX_RESULTS
         {
             break;
@@ -560,12 +659,27 @@ fn playlists_from_value(data: &Value) -> Vec<Playlist> {
 fn find_array(value: &Value) -> Option<&Vec<Value>> {
     match value {
         Value::Array(items) => Some(items),
-        Value::Object(map) => ["info", "lists", "list", "special_list", "data"]
-            .iter()
-            .filter_map(|key| map.get(*key))
-            .find_map(find_array),
+        Value::Object(map) => [
+            "info",
+            "lists",
+            "list",
+            "special_list",
+            "songs",
+            "song_list",
+            "file_list",
+            "files",
+            "data",
+        ]
+        .iter()
+        .filter_map(|key| map.get(*key))
+        .find_map(find_array),
         _ => None,
     }
+}
+
+/// 取当前页的原始条目，用于识别服务端忽略游标后重复返回同一页。
+fn raw_page_items(value: &Value) -> Vec<Value> {
+    find_array(value).cloned().unwrap_or_default()
 }
 
 fn first_object(value: &Value) -> Option<&Value> {

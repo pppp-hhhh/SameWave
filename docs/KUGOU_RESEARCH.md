@@ -546,8 +546,10 @@ params: global_collection_id, begin_idx, pagesize, plat=1, type=1, mode=1
 - 公开歌单曲目接口返回 `name`（可能是“歌手 - 歌名”）、`timelen`（毫秒）、
   `singerinfo[].name`、`albuminfo.name`、`cover`，与搜索接口字段不同；
 - 公开曲目列表可能混入 `shield=1` 且没有 `hash` 的下架占位行。这类行无法
-  取流，映射层会跳过；因此详情标注的曲目数可能大于实际加载数（实测
-  `147` 标注、`118` 可加载，其余 `29` 行为下架占位）；
+  取流，映射层会跳过；分页必须按上游原始行数推进 `begin_idx`，不能把
+  “映射后少于 `pagesize`”当作末页。实测 `147` 标注、`143` 可加载，
+  其余 `4` 行为下架占位；从 `offset=118` 继续读取仍能得到末尾 `27` 首，
+  且与全量结果衔接；
 - `/playlist/track/all/new` 只支持用户创建或收藏的歌单；
 - 添加歌曲的 `data` 格式为 `歌曲名|hash|album_id|mixsongid`，最少要歌名和 hash，但部分歌曲必须给全四个字段；
 - 云歌单的增删改使用额外的 AES/RSA 封装，属于平台私有逻辑，本文不记录细节。
@@ -761,6 +763,10 @@ QQ 授权仍标记为 `Planned`。
     解码或解析失败时回退 LRC。
 19. 音质枚举已扩展为 `ViperAtmos` / `ViperClear` / `ViperTape` / `Dsd`，
     酷狗映射到 `viper_atmos` / `viper_clear` / `viper_tape` / `super`。
+20. 公开/用户歌单分页改为按上游原始行数推进，`shield` 占位行不再导致提前
+    终止，官方榜单曲目同样按原始行数判断末页；歌单广场 `--cat` 增加网易云
+    风格分类别名（`华语` → `categoryid=84`，另含流行、古风、民谣、摇滚、
+    电子、说唱、轻音乐、粤语、日语、韩语等）。
 
 后续：
 
@@ -795,7 +801,7 @@ QQ 授权仍标记为 `Planned`。
 | 歌曲 / 专辑 / 歌手详情 | **实测可用**（2026-12-06）；专辑 11 首、歌手 1892 首/49 专辑/2846 MV、热门歌曲与专辑正常 | `/v1/audio/audio`、`/kmr/v2/albums`、`/kmr/v1/album_audio/lite`、`/kmr/v3/author`、`/kmr/v1/audio_group/author`、`/kmr/v1/author/albums` | `kmr.service.kugou.com`、`openapi.kugou.com` |
 | MV 详情 / 播放 | **实测可用**；240/480/720/1080 清晰度，720p 直链正常 | `/v1/video`、`/v2/interface/index` | `kmr.service.kugou.com`、`trackermv.kugou.com` |
 | 评论 / 相似歌曲 | **实测可用**；评论使用真实 `MixSongID`，相似歌曲过滤原曲 | `/mcomment/v1/cmtlist`、`/v3/album_audio/related` | — / `openapi.kugou.com` |
-| 歌单广场 / 官方榜单 | **实测可用**；榜单映射为 `rank:` 歌单，曲目数读 `extra.resp.all_total` | `/v2/get_special_list`、`/ocean/v6/rank/*` | `pubsongs.kugou.com`、`openapi.kugou.com` |
+| 歌单广场 / 官方榜单 | **实测可用**；支持 `华语` 等分类别名，榜单映射为 `rank:` 歌单 | `/v2/special_recommend`、`/ocean/v6/rank/*` | `specialrec.service.kugou.com`、`openapi.kugou.com` |
 | 每日推荐 / 私人 FM / 场景音乐 | **实测可用**；需要登录态；FM 曲目在 `data[].rcmdlist[]`，场景自动解析模块/标签 | `/everyday_song_recommend`、`/v1/rcmd_list`、`/scene/v1/scene/list`、`/scene/v1/scene/audio_list` | `everydayrec.service.kugou.com`、`fm.service.kugou.com` |
 | 搜索建议 / 热搜 / 默认词 | **实测可用**；建议读 `RecordDatas[].HintInfo`，默认词当前账号上游返回 `null` | `/v2/getSearchTip`、`/api/v3/search/hot_tab`、`/searchnofocus/v1/search_no_focus_word` | `searchtip.kugou.com`、`msearch.kugou.com` |
 | 电台 / 长音频 | **实测可用**；FM 列表在 `data.class_list[].fmlist[]`，长音频列表在 `data.data_list[]`，长音频曲目带 `kg-tid: 78` | `/v1/class_fm_song`、`/v1/app_song_list_offset`、`/longaudio/v1/album/list`、`/longaudio/v2/album_audios` | `fm.service.kugou.com`、`openapi.kugou.com` |
@@ -836,6 +842,10 @@ QQ 授权仍标记为 `Planned`。
 用二维码 key 的登录 `appid=1001` 轮询会得到无法读取云歌单的 token，表现为 `20017`。
 签名模式下的权益探测与取流仍可能被 SSA 拦截，代码按 `RiskControl` 显式报错，
 未尝试绕过设备验证。
+公开歌单 `collection_3_520032980_9_0` 复测：详情标注 147 首，全量读取
+143 首（4 行下架占位），`--offset 118` 继续读取 27 首；修复前全量只有
+118 首，原因是短页被误判为末页。`playlist square --cat 华语` 也返回真实
+歌单。
 VIP 账号实测：会员接口返回 VIP，设备注册也成功刷新 `dfid`；但
 `/v2/get_res_privilege/lite` 仍按资源返回 `status=0` / `privilege=10` /
 `pay_type=3`，`/v5/url` 返回空。社区参考实现用同一 token 返回

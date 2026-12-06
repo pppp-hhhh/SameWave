@@ -10,8 +10,11 @@ use crate::netease::ID;
 use music_core::{
     PlatformCategorySupport, PlatformError, Playlist, SearchCategory, SearchHit, SearchQuery,
 };
+use std::time::Duration;
 
 pub const ENDPOINT: &str = "/api/cloudsearch/pc";
+const SEARCH_ATTEMPTS: usize = 3;
+const SEARCH_BACKOFF_STEP: Duration = Duration::from_millis(800);
 
 /// 统一分类 -> 网页 cloudsearch 的 type 参数。
 pub const CATEGORIES: &[(SearchCategory, &str, &str)] = &[
@@ -58,6 +61,30 @@ pub async fn search(
 }
 
 pub async fn search_page(
+    client: &WebClient,
+    query: &SearchQuery,
+    offset: usize,
+) -> Result<Vec<SearchHit>, PlatformError> {
+    let mut last_error = None;
+    for attempt in 0..SEARCH_ATTEMPTS {
+        match search_page_once(client, query, offset).await {
+            Err(error)
+                if attempt + 1 < SEARCH_ATTEMPTS
+                    && matches!(&error, PlatformError::RiskControl { .. }) =>
+            {
+                tokio::time::sleep(SEARCH_BACKOFF_STEP * (attempt as u32 + 1)).await;
+                last_error = Some(error);
+            }
+            result => return result,
+        }
+    }
+    Err(last_error.unwrap_or_else(|| PlatformError::RiskControl {
+        platform: ID,
+        message: "网页搜索重试后仍被限流".into(),
+    }))
+}
+
+async fn search_page_once(
     client: &WebClient,
     query: &SearchQuery,
     offset: usize,

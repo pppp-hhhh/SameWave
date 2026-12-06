@@ -17,6 +17,7 @@ pub const ENDPOINT_AUDIO: &str = "/openapi/kmr/v2/rank/audio";
 pub const ENDPOINT_REC: &str = "/mobileservice/api/v5/rank/rec_rank_list";
 pub const PREFIX: &str = "rank:";
 const TID_RANK_AUDIO: &str = "369";
+const MAX_RESULTS: usize = 10_000;
 
 pub async fn playlists(client: &KugouClient, limit: usize) -> Result<Vec<Playlist>, PlatformError> {
     if limit == 0 {
@@ -123,16 +124,27 @@ pub async fn playlist_tracks(
     let mut page = offset / page_size + 1;
     let mut skip = offset % page_size;
     let mut out = Vec::new();
+    let mut fetched = 0usize;
+    let mut previous_page: Option<Vec<Value>> = None;
     loop {
-        let mut items = tracks(client, config, rank_id, page, page_size).await?;
-        let count = items.len();
+        let (raw_page, mut items) = page_payload(client, config, rank_id, page, page_size).await?;
+        let raw_count = raw_page.len();
+        if raw_count == 0 || previous_page.as_ref() == Some(&raw_page) {
+            break;
+        }
+        previous_page = Some(raw_page);
         if skip > 0 {
             let drain = skip.min(items.len());
             items.drain(0..drain);
             skip -= drain;
         }
         out.extend(items);
-        if count == 0 || limit.is_some_and(|limit| out.len() >= limit) || count < page_size {
+        fetched = fetched.saturating_add(raw_count);
+        if limit.is_some_and(|limit| out.len() >= limit)
+            || fetched >= MAX_RESULTS
+            || out.len() >= MAX_RESULTS
+            || raw_count < page_size
+        {
             break;
         }
         page += 1;
@@ -149,11 +161,24 @@ pub fn is_rank_id(value: &str) -> bool {
 
 async fn tracks(
     client: &KugouClient,
-    _config: &LiveConfig,
+    config: &LiveConfig,
     rank_id: &str,
     page: usize,
     page_size: usize,
 ) -> Result<Vec<Track>, PlatformError> {
+    Ok(page_payload(client, config, rank_id, page, page_size)
+        .await?
+        .1)
+}
+
+/// 一次请求同时返回原始行与可映射曲目，分页判断和映射共用同一响应。
+async fn page_payload(
+    client: &KugouClient,
+    _config: &LiveConfig,
+    rank_id: &str,
+    page: usize,
+    page_size: usize,
+) -> Result<(Vec<Value>, Vec<Track>), PlatformError> {
     let body = json!({
         "show_portrait_mv": 1,
         "show_type_total": 1,
@@ -168,10 +193,32 @@ async fn tracks(
     let envelope = client
         .post_with_tid(ENDPOINT_AUDIO, BTreeMap::new(), &body, None, TID_RANK_AUDIO)
         .await?;
-    Ok(extract::song_objects(&envelope.data)
+    let rows = row_values(&envelope.data);
+    let items = extract::song_objects(&envelope.data)
         .into_iter()
         .filter_map(|value| extract::song_track(&Value::Object(value.clone())))
-        .collect())
+        .collect();
+    Ok((rows, items))
+}
+
+/// 榜单页里的原始记录行。
+///
+/// 榜单页可能混有无法映射成 `Track` 的占位行；分页是否结束必须看原始行数，
+/// 否则一整页占位行会被误判成末页。
+fn row_values(value: &Value) -> Vec<Value> {
+    fn find_rows(value: &Value) -> Option<&Vec<Value>> {
+        match value {
+            Value::Array(items) => Some(items),
+            Value::Object(map) => ["songlist", "song_list", "songs", "list", "data"]
+                .iter()
+                .filter_map(|key| map.get(*key))
+                .find_map(find_rows),
+            _ => None,
+        }
+    }
+    find_rows(value)
+        .map(|rows| rows.iter().filter(|row| row.is_object()).cloned().collect())
+        .unwrap_or_default()
 }
 
 fn rank_objects(value: &Value) -> Vec<Value> {
