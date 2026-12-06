@@ -216,7 +216,7 @@ impl App {
                     .unwrap_or(tracks.len());
                 if expected > tracks.len() {
                     self.log(format!(
-                        "歌单「{}」详情标注 {} 首，已加载 {} 首；{} 首下架或无音源",
+                        "歌单「{}」详情标注 {} 首，已加载 {} 首；{} 首未加载（可能下架、无音源或上游分页未返回）",
                         detail.playlist.title,
                         expected,
                         tracks.len(),

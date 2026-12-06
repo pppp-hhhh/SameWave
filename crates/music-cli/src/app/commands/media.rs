@@ -2,7 +2,7 @@
 
 use super::super::{
     ensure_platform_enabled, parse_category, parse_platform, platform_order, platforms_for,
-    require_keyword, search_all, select_hit,
+    require_keyword, select_hit,
 };
 use super::playlist::render_tracks;
 use crate::render;
@@ -41,12 +41,13 @@ pub async fn cmd_search(
         render::note(&format!("仅搜索: {}", only.display_name()));
     }
 
-    let results = search_all(&platforms, &order, &query).await;
+    let results = music_service::aggregate::search_all(&platforms, &order, &query).await;
 
     let mut total = 0usize;
-    for (id, r) in results {
+    for result in results {
+        let id = result.platform;
         println!("  {}", render::platform_tag(id));
-        match r {
+        match result.result {
             Ok(hits) if hits.is_empty() => render::note("（无结果）"),
             Ok(hits) => {
                 total += hits.len();

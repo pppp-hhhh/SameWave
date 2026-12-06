@@ -620,7 +620,8 @@ fn playlist_detail_reports_unavailable_track_count() {
     let log = app.logs.last().expect("应写入状态日志");
     assert!(log.contains("详情标注 3 首"));
     assert!(log.contains("已加载 1 首"));
-    assert!(log.contains("2 首下架或无音源"));
+    assert!(log.contains("2 首未加载"));
+    assert!(log.contains("可能下架、无音源或上游分页未返回"));
 }
 
 #[test]
@@ -1402,6 +1403,46 @@ async fn restore_session_opens_queue_with_paused_position() {
         app.now_playing.as_ref().map(|now| now.track.title.as_str()),
         Some("晴天")
     );
+}
+
+#[tokio::test]
+async fn restore_session_filters_mixed_queue_by_only_scope() {
+    let mut options = test_options();
+    options.order = vec![PlatformId::Netease, PlatformId::Kugou, PlatformId::QQ];
+    options.only = Some(PlatformId::QQ);
+    let mut app = App::new(test_platforms(), AudioPlayer::new(), options);
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let session = StoredSession {
+        version: 1,
+        queue: vec![
+            test_track(PlatformId::Netease, "ne-1"),
+            test_track(PlatformId::QQ, "qq-1"),
+            test_track(PlatformId::Kugou, "kg-1"),
+            test_track(PlatformId::QQ, "qq-2"),
+        ],
+        current: Some(3),
+        selected: Some(1),
+        position_secs: 12,
+        volume: 0.6,
+        repeat: StoredRepeatMode::All,
+        shuffle: false,
+    };
+
+    app.restore_session(session, &tx);
+
+    assert_eq!(app.queue.len(), 2);
+    assert!(app
+        .queue
+        .items()
+        .iter()
+        .all(|track| track.source == PlatformId::QQ));
+    assert_eq!(app.queue.current_index(), Some(1));
+    assert_eq!(
+        app.queue.current().map(|track| track.source_id.as_str()),
+        Some("qq-2")
+    );
+    assert_eq!(app.queue_index, 1);
+    assert!(app.logs.iter().any(|line| line.contains("过滤 2 首")));
 }
 
 #[test]

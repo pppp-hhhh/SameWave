@@ -7,7 +7,6 @@ mod commands;
 
 use crate::render;
 use anyhow::{anyhow, Result};
-use futures::future::join_all;
 use music_adapter::build_platforms_with_overrides;
 use music_core::{Platform, PlatformId, Quality, SearchCategory, SearchHit, SearchQuery};
 use std::collections::HashMap;
@@ -155,39 +154,10 @@ pub(crate) fn platforms_for(_kugou_live: bool) -> Result<Platforms> {
     ))
 }
 
-/// 三平台并发分类搜索。
-pub(crate) async fn search_all(
-    platforms: &Platforms,
-    order: &[PlatformId],
-    query: &SearchQuery,
-) -> Vec<(PlatformId, Result<Vec<SearchHit>>)> {
-    let futs = order.iter().filter_map(|id| {
-        platforms.get(id).map(|p| async move {
-            let r = p.search(query).await.map_err(|e| anyhow!(e.to_string()));
-            (*id, r)
-        })
-    });
-
-    join_all(futs).await
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use music_core::{Availability, LoginMethodKind, Track};
-
-    fn track(id: &str) -> Track {
-        Track {
-            source: PlatformId::Kugou,
-            source_id: id.into(),
-            title: id.into(),
-            artists: Vec::new(),
-            album: None,
-            duration_secs: 0,
-            cover_url: None,
-            credits: Default::default(),
-        }
-    }
+    use music_core::LoginMethodKind;
 
     #[test]
     fn empty_keyword_is_rejected() {
@@ -228,26 +198,6 @@ mod tests {
             platform_order(None, None).expect("默认顺序应有效"),
             default_order()
         );
-    }
-
-    #[test]
-    fn picker_prefers_full_source_and_falls_back_to_preview() {
-        let mut preview_only = PlaybackPicker::default();
-        assert!(!preview_only.offer(track("preview"), Availability::Preview { seconds: 30 }));
-        let (chosen, availability, is_preview) = preview_only.finish().expect("应有试听兜底");
-        assert_eq!(chosen.source_id, "preview");
-        assert!(is_preview);
-        assert!(matches!(
-            availability,
-            Availability::Preview { seconds: 30 }
-        ));
-
-        let mut with_full = PlaybackPicker::default();
-        with_full.offer(track("preview"), Availability::Preview { seconds: 30 });
-        assert!(with_full.offer(track("full"), Availability::Playable));
-        let (chosen, _, is_preview) = with_full.finish().expect("应选完整源");
-        assert_eq!(chosen.source_id, "full");
-        assert!(!is_preview);
     }
 
     #[test]

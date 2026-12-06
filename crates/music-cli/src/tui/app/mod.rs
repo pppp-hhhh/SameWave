@@ -1,7 +1,7 @@
 //! TUI 状态与键盘交互；网络任务集中在 `service`。
 
 use super::TuiOptions;
-use crate::app::{search_all, Platforms};
+use crate::app::Platforms;
 use crate::qr;
 use anyhow::{anyhow, Result};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -10,7 +10,6 @@ use music_core::{
     PlatformId, PlatformStatus, Playlist, PlaylistDetail, Quality, SearchCategory, SearchHit,
     SearchQuery, Track,
 };
-use music_matcher as matcher;
 use music_player::lyric_sync::LyricCursor;
 use music_player::play::{AudioPlayer, PlaybackSnapshot, PlaybackState};
 use music_player::queue::{PlayQueue, RepeatMode};
@@ -283,16 +282,40 @@ impl App {
 
     /// 恢复上次播放队列、当前曲目、进度与播放设置。
     pub fn restore_session(&mut self, session: StoredSession, tx: &UnboundedSender<AppEvent>) {
-        let queue_len = session.queue.len();
-        let current = session.current.filter(|index| *index < queue_len);
-        let selected = current.or_else(|| session.selected.filter(|index| *index < queue_len));
+        let original_len = session.queue.len();
+        let current = session.current.filter(|index| *index < original_len);
+        let selected = current.or_else(|| session.selected.filter(|index| *index < original_len));
+        let mut queue = session.queue;
+        let mut filtered = 0usize;
+        let (current, selected) = if let Some(scope) = self.platform_scope {
+            let mut index_map = Vec::with_capacity(queue.len());
+            let mut kept = Vec::new();
+            for track in queue {
+                if track.source == scope {
+                    index_map.push(Some(kept.len()));
+                    kept.push(track);
+                } else {
+                    index_map.push(None);
+                    filtered += 1;
+                }
+            }
+            queue = kept;
+            let remap = |index: Option<usize>| {
+                index.and_then(|index| index_map.get(index).copied().flatten())
+            };
+            let current = remap(current);
+            (current, remap(selected).or(current))
+        } else {
+            (current, selected)
+        };
+        let queue_len = queue.len();
         let volume = if session.volume.is_finite() {
             session.volume.clamp(0.0, 1.0)
         } else {
             0.7
         };
         self.queue = PlayQueue::restore(
-            session.queue,
+            queue,
             current,
             restore_repeat(session.repeat),
             session.shuffle,
@@ -300,9 +323,21 @@ impl App {
         self.queue_index = selected.unwrap_or(0);
         self.focus = Focus::Queue;
         self.player.set_volume(volume);
+        if filtered > 0 {
+            self.log(format!(
+                "已按 --only 过滤 {filtered} 首非{}曲目",
+                self.platform_scope
+                    .map(|id| id.display_name())
+                    .unwrap_or("当前作用域")
+            ));
+        }
 
         let Some(track) = self.queue.current().cloned() else {
-            if queue_len > 0 {
+            if original_len > 0 && queue_len == 0 {
+                self.log(format!(
+                    "已恢复播放队列：0 首（原 {original_len} 首均不在 --only 作用域内）"
+                ));
+            } else if queue_len > 0 {
                 self.log(format!("已恢复播放队列：{queue_len} 首"));
             }
             return;

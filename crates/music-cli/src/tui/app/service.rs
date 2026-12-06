@@ -147,90 +147,21 @@ pub(super) async fn resolve_playback(
     candidates: Vec<Track>,
     quality: Quality,
 ) -> Result<ResolvedPlayback> {
-    let target_availability = probe(&platforms, &target).await;
-    let mut chosen: Option<(
-        Track,
-        Availability,
-        Option<PlatformId>,
-        Option<matcher::MatchScore>,
-    )> = None;
-    let mut preview_fallback: Option<(
-        Track,
-        Availability,
-        Option<PlatformId>,
-        Option<matcher::MatchScore>,
-    )> = None;
-
-    if target_availability.is_playable() {
-        chosen = Some((target.clone(), target_availability.clone(), None, None));
-    } else if matches!(target_availability, Availability::Preview { .. }) {
-        preview_fallback = Some((target.clone(), target_availability.clone(), None, None));
-    }
-
-    if chosen.is_none() {
-        let mut scored: Vec<(Track, matcher::MatchScore)> = candidates
-            .iter()
-            .filter(|candidate| candidate.key() != target.key())
-            .filter_map(|candidate| {
-                matcher::compare(&target, candidate).map(|score| (candidate.clone(), score))
-            })
-            .filter(|(_, score)| score.is_accept())
-            .collect();
-        scored.sort_by(|left, right| {
-            right
-                .1
-                .cmp(&left.1)
-                .then_with(|| left.0.key().cmp(&right.0.key()))
-        });
-
-        for (candidate, score) in scored {
-            let availability = probe(&platforms, &candidate).await;
-            if availability.is_playable() {
-                chosen = Some((candidate, availability, Some(target.source), Some(score)));
-                break;
-            }
-            if matches!(availability, Availability::Preview { .. }) && preview_fallback.is_none() {
-                preview_fallback =
-                    Some((candidate, availability, Some(target.source), Some(score)));
-            }
-        }
-    }
-
-    let (track, availability, switched_from, score) = chosen
-        .or(preview_fallback)
-        .ok_or_else(|| anyhow!("没有平台能播放「{}」", target.title))?;
-
-    let platform = platforms
-        .get(&track.source)
-        .ok_or_else(|| anyhow!("{} 适配器缺失", track.source.display_name()))?;
-    let url = platform
-        .play_url(&track, quality)
-        .await
-        .map_err(|error| anyhow!("{} 取流失败: {error}", track.source.display_name()))?;
-
-    let mut notes = Vec::new();
-    if let (Some(from), Some(score)) = (switched_from, score) {
-        notes.push(matcher::describe_switch(from, track.source, score));
-    }
-    if matches!(availability, Availability::Preview { .. }) {
-        notes.push(availability.describe());
-    }
-    let note = if notes.is_empty() {
-        None
-    } else {
-        Some(notes.join("；"))
-    };
-
+    let resolution =
+        music_service::switch::resolve_playable(&platforms, &target, &candidates, quality)
+            .await
+            .map_err(|error| anyhow!(error.to_string()))?;
+    let lyrics_fallback = resolution
+        .switched_from
+        .is_some()
+        .then(|| resolution.target.clone());
+    let note = resolution.switch_note();
     Ok(ResolvedPlayback {
-        lyrics_fallback: if switched_from.is_some() {
-            Some(target.clone())
-        } else {
-            None
-        },
-        track,
-        url,
-        availability,
-        switched_from,
+        lyrics_fallback,
+        track: resolution.track,
+        url: resolution.play_url,
+        availability: resolution.availability,
+        switched_from: resolution.switched_from,
         note,
     })
 }
@@ -244,22 +175,6 @@ pub(super) async fn fetch_lyric(platforms: &Platforms, track: &Track) -> LyricRe
             Err(error) => LyricResult::Failed(error.to_string()),
         },
         None => LyricResult::Failed("平台适配器缺失".into()),
-    }
-}
-
-pub(super) async fn probe(platforms: &Platforms, track: &Track) -> Availability {
-    match platforms.get(&track.source) {
-        Some(platform) => {
-            platform
-                .probe(track)
-                .await
-                .unwrap_or_else(|error| Availability::Unavailable {
-                    reason: error.to_string(),
-                })
-        }
-        None => Availability::Unavailable {
-            reason: "适配器缺失".into(),
-        },
     }
 }
 

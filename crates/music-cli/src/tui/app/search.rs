@@ -41,7 +41,18 @@ impl App {
                 let keyword = keyword.clone();
                 async move {
                     let query = SearchQuery::new(keyword, category, limit);
-                    (category, search_all(&platforms, &order, &query).await)
+                    let batch =
+                        music_service::aggregate::search_all(&platforms, &order, &query).await;
+                    let batch: Vec<_> = batch
+                        .into_iter()
+                        .map(|result| {
+                            (
+                                result.platform,
+                                result.result.map_err(|error| anyhow!(error)),
+                            )
+                        })
+                        .collect();
+                    (category, batch)
                 }
             });
             let batches = futures::future::join_all(tasks).await;

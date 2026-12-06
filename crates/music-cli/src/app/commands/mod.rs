@@ -22,7 +22,5 @@ pub(crate) use login::{import_method_id, resolve_login_method};
 pub(crate) use media::format_publish_time;
 pub(crate) use media::{cmd_album, cmd_artist, cmd_mv, cmd_search, cmd_song};
 pub(crate) use play::cmd_play;
-#[cfg(test)]
-pub(crate) use play::PlaybackPicker;
 pub(crate) use playlist::cmd_playlist;
 pub(crate) use system::{cmd_categories, cmd_kugou_device, cmd_kugou_salt, cmd_sources};

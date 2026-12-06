@@ -89,7 +89,16 @@ impl App {
         let tx = tx.clone();
         tokio::spawn(async move {
             let query = SearchQuery::new(keyword.clone(), kind, 20);
-            let results = search_all(&platforms, &order, &query).await;
+            let results = music_service::aggregate::search_all(&platforms, &order, &query)
+                .await
+                .into_iter()
+                .map(|result| {
+                    (
+                        result.platform,
+                        result.result.map_err(|error| anyhow!(error)),
+                    )
+                })
+                .collect();
             let _ = tx.send(AppEvent::CatalogSearchDone {
                 seq,
                 kind,

@@ -12,6 +12,7 @@ path = "src/main.rs"
 music-core.workspace = true
 music-adapter.workspace = true
 music-matcher.workspace = true
+music-service.workspace = true
 music-player.workspace = true
 music-store.workspace = true
 music-local.workspace = true

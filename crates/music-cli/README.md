@@ -228,21 +228,22 @@ Keychain 不随仓库同步：换电脑后运行一次 `music login kugou` 或
 
 ## 内部流程
 
-### `search_all`（并发搜索）
+### 聚合搜索（`music_service::aggregate::search_all`）
 
 ```rust
-async fn search_all(
+pub async fn search_all(
     platforms: &Platforms,
     order: &[PlatformId],
     query: &SearchQuery,
-) -> Vec<(PlatformId, Result<Vec<SearchHit>>)>
+) -> Vec<PlatformSearchResult>
 ```
 
 按给定平台顺序并发调用 `Platform::search`，单个平台失败不影响其他平台。
 平台顺序由 `app::platform_order` 统一解析：`--only` 生成单平台列表，`--from`
 在完整列表内调整首选顺序。
 
-> 这个函数将来会迁到 `music-service/aggregate.rs`，供 GUI 复用。
+> 该能力已迁到 `music-service/aggregate.rs`，CLI 与 TUI 都调用同一实现；
+> `PlatformSearchResult` 同时携带平台、结果与错误。
 
 ### `cmd_play`（换源主流程）
 
@@ -255,12 +256,13 @@ async fn search_all(
 `Preview` 只在没有完整源时兜底：目标源和换源候选的试听都会记录，但一旦出现
 `Playable` 就立即改用完整源，不再继续换源。
 
-> 换源段将来会迁到 `music-service/switch.rs`。
+> 换源段已迁到 `music-service/switch.rs`，返回 `PlaybackResolution` 与探测记录；
+> CLI 只负责渲染。
 
 ## 依赖
 
-`music-core`、`music-adapter`、`music-matcher`、`music-player`、`music-store`、
-`music-local`。
+`music-core`、`music-adapter`、`music-matcher`、`music-service`、`music-player`、
+`music-store`、`music-local`。
 外部：`clap`、`futures`、`tokio`、`tracing`、`ratatui`、`crossterm`。
 扫码登录使用 `qrcode`（仅核心渲染，关闭默认的 image/svg feature）；
 QQ PNG 解码使用 `image`（仅 png）与 `rqrr`（关闭其内置 image feature）。
