@@ -6,7 +6,7 @@
 //!
 //! “我喜欢”不是普通歌单：目录 ID 固定为 201，详情必须用
 //! `disstid=0&dirid=201`，对外统一暴露为歌单 ID `201`。
-//! 写操作需要额外的签名通道，本阶段不实现。
+//! 写操作在 `playlist_write.rs` 与 `favorite.rs`，读取只负责详情与分页。
 
 use super::client::{comm, QqClient};
 use super::dto::{

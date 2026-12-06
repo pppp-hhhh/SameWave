@@ -311,7 +311,7 @@ pub struct DissInfo {
     pub host_nick: String,
     #[serde(default)]
     pub creator: Option<QqCreator>,
-    #[serde(default)]
+    #[serde(default, alias = "vecTagName", alias = "vec_tag_name")]
     pub vec_tagname: Vec<String>,
     #[serde(default, alias = "vecTagId", alias = "vec_tag_id")]
     pub vec_tagid: Vec<i64>,
@@ -603,6 +603,35 @@ pub struct RadioStation {
 pub struct RadioSongsData {
     #[serde(default, deserialize_with = "vec_or_default")]
     pub track_list: Vec<SearchSong>,
+}
+
+/// 长音频 / 播客列表：`music.longRadio.recommend/getRadioList`。
+#[derive(Debug, Default, Deserialize)]
+pub struct LongAudioListData {
+    #[serde(default, alias = "radioList", deserialize_with = "vec_or_default")]
+    pub radio_list: Vec<LongAudioItem>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct LongAudioItem {
+    #[serde(default, deserialize_with = "text_or_empty")]
+    pub id: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub subtitle: String,
+    #[serde(default)]
+    pub cover: String,
+    #[serde(default)]
+    pub miscellany: Option<LongAudioMiscellany>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct LongAudioMiscellany {
+    #[serde(default)]
+    pub anchor: String,
+    #[serde(default)]
+    pub recommend: String,
 }
 
 /// 私人 FM：`music.radioProxy.MbTrackRadioSvr/get_radio_track`。

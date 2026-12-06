@@ -8,7 +8,7 @@
 //! - 歌单数与“我喜欢”数量：`GetPlaylistByUin`；
 //! - 关注歌手数：`music.concern.RelationList/GetFollowSingerList`。
 //!
-//! 收藏的专辑/MV 尚未接入；写操作同样不在本阶段范围内。
+//! 收藏的专辑/MV 与评论写操作尚未接入。
 //
 //! 注意：QQ 音乐的账户接口大多依赖 cookie 中的 uin 与 skey，
 //! 匿名状态下只能拿到公开信息。

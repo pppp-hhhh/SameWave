@@ -4,8 +4,8 @@
 //! 这里集中处理别名与缺失值，避免上层感知平台差异。
 
 use super::dto::{
-    AlbumBasicInfo, AlbumCompany, PlaylistBasic, QqAlbum, QqMv, QqPlaylist, QqSinger, RadioStation,
-    SearchSong, SingerAlbum, UserPlaylist,
+    AlbumBasicInfo, AlbumCompany, LongAudioItem, PlaylistBasic, QqAlbum, QqMv, QqPlaylist,
+    QqSinger, RadioStation, SearchSong, SingerAlbum, UserPlaylist,
 };
 use crate::qq::ID;
 use music_core::{
@@ -191,6 +191,33 @@ pub fn radio_from_station(station: &RadioStation) -> Radio {
         cover_url: (!station.pic_url.trim().is_empty()).then(|| station.pic_url.trim().to_string()),
         program_count: None,
         description: Some(clean_text(&station.listen_desc)).filter(|text| !text.is_empty()),
+    }
+}
+
+/// 长音频 / 播客条目 -> 统一电台模型。
+///
+/// `cnt` 是播放量而不是节目数，因此不映射到 `program_count`。
+pub fn podcast_from_item(item: &LongAudioItem) -> Radio {
+    let miscellany = item.miscellany.as_ref();
+    let host = miscellany
+        .map(|extra| clean_text(&extra.anchor))
+        .filter(|name| !name.is_empty())
+        .or_else(|| {
+            let subtitle = clean_text(&item.subtitle);
+            (!subtitle.is_empty()).then_some(subtitle)
+        });
+    let description = miscellany
+        .map(|extra| clean_text(&extra.recommend))
+        .filter(|text| !text.is_empty());
+
+    Radio {
+        source: ID,
+        radio_id: item.id.trim().to_string(),
+        name: clean_text(&item.title),
+        host,
+        cover_url: (!item.cover.trim().is_empty()).then(|| item.cover.trim().to_string()),
+        program_count: None,
+        description,
     }
 }
 

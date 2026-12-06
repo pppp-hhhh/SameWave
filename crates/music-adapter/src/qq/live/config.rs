@@ -1,6 +1,6 @@
 //! QQ 社区 Web 接口配置。
 //!
-//! 只从环境变量读取；Cookie 与票据只在内存中存在。
+//! 端点从环境变量读取，Cookie/票据可来自内存或 `0600` 会话文件。
 //! `Debug` 为手写实现，凭据一律脱敏。
 
 use super::super::auth::QqAuth;
@@ -16,6 +16,10 @@ pub const DEFAULT_PUBLIC_PLAYLIST_ENDPOINT: &str =
     "https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg";
 pub const DEFAULT_SUBSCRIBE_ENDPOINT: &str =
     "https://c.y.qq.com/folder/fcgi-bin/fcg_qm_order_diss.fcg";
+pub const DEFAULT_COMMENT_ENDPOINT: &str =
+    "https://c.y.qq.com/base/fcgi-bin/fcg_global_comment_h5.fcg";
+pub const DEFAULT_COMMENT_PRAISE_ENDPOINT: &str =
+    "https://c.y.qq.com/base/fcgi-bin/fcg_global_comment_praise_h5.fcg";
 
 /// 默认桌面浏览器 UA。QQ 的 Web 通道对 UA 有基本校验。
 pub const DEFAULT_USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) \
@@ -33,6 +37,10 @@ pub struct QqLiveConfig {
     pub public_playlist_endpoint: String,
     /// 旧版歌单收藏 / 取消收藏接口。
     pub subscribe_endpoint: String,
+    /// 旧版 H5 评论写接口（发评论 / 删除评论共用）。
+    pub comment_endpoint: String,
+    /// 旧版 H5 评论点赞接口。
+    pub comment_praise_endpoint: String,
     pub user_agent: String,
     pub auth: QqAuth,
     /// 扫码登录后的会话文件；`None` 表示只在内存中使用。
@@ -55,6 +63,10 @@ impl QqLiveConfig {
                 .unwrap_or_else(|| DEFAULT_PUBLIC_PLAYLIST_ENDPOINT.into()),
             subscribe_endpoint: env_non_empty("QQ_SUBSCRIBE_ENDPOINT")
                 .unwrap_or_else(|| DEFAULT_SUBSCRIBE_ENDPOINT.into()),
+            comment_endpoint: env_non_empty("QQ_COMMENT_ENDPOINT")
+                .unwrap_or_else(|| DEFAULT_COMMENT_ENDPOINT.into()),
+            comment_praise_endpoint: env_non_empty("QQ_COMMENT_PRAISE_ENDPOINT")
+                .unwrap_or_else(|| DEFAULT_COMMENT_PRAISE_ENDPOINT.into()),
             user_agent: env_non_empty("QQ_USER_AGENT").unwrap_or_else(|| DEFAULT_USER_AGENT.into()),
             auth: auth_from_env_or_file(cookie_file.as_deref()),
             cookie_file,
@@ -69,6 +81,8 @@ impl QqLiveConfig {
             desc_endpoint: DEFAULT_DESC_ENDPOINT.into(),
             public_playlist_endpoint: DEFAULT_PUBLIC_PLAYLIST_ENDPOINT.into(),
             subscribe_endpoint: DEFAULT_SUBSCRIBE_ENDPOINT.into(),
+            comment_endpoint: DEFAULT_COMMENT_ENDPOINT.into(),
+            comment_praise_endpoint: DEFAULT_COMMENT_PRAISE_ENDPOINT.into(),
             user_agent: DEFAULT_USER_AGENT.into(),
             auth,
             cookie_file: None,
@@ -91,6 +105,16 @@ impl QqLiveConfig {
         self.subscribe_endpoint = endpoint.into();
         self
     }
+
+    pub fn with_comment_endpoints(
+        mut self,
+        endpoint: impl Into<String>,
+        praise_endpoint: impl Into<String>,
+    ) -> Self {
+        self.comment_endpoint = endpoint.into();
+        self.comment_praise_endpoint = praise_endpoint.into();
+        self
+    }
 }
 
 impl fmt::Debug for QqLiveConfig {
@@ -100,6 +124,8 @@ impl fmt::Debug for QqLiveConfig {
             .field("desc_endpoint", &self.desc_endpoint)
             .field("public_playlist_endpoint", &self.public_playlist_endpoint)
             .field("subscribe_endpoint", &self.subscribe_endpoint)
+            .field("comment_endpoint", &self.comment_endpoint)
+            .field("comment_praise_endpoint", &self.comment_praise_endpoint)
             .field("user_agent", &self.user_agent)
             .field("auth", &self.auth)
             .field("cookie_file", &self.cookie_file)

@@ -92,6 +92,18 @@ impl QqClient {
             .map_err(map_http)
     }
 
+    /// 旧版 Web GET JSON 接口（评论写操作等）。仍使用同一套 Cookie / Referer / UA。
+    pub async fn get_json(
+        &self,
+        url: &str,
+        params: &[(String, String)],
+    ) -> Result<Value, PlatformError> {
+        self.http
+            .get_json_with_headers(url, params, &self.api_headers())
+            .await
+            .map_err(map_http)
+    }
+
     /// 从响应中取业务块并检查块级 `code` / `data.retCode`。
     ///
     /// 不同接口族使用的信封 key 不同：

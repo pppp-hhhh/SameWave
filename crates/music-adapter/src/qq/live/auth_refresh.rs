@@ -14,11 +14,11 @@ use reqwest::Client;
 use serde_json::{json, Value};
 use std::time::Duration;
 
-const QQ_MODULE: &str = "QQConnectLogin.LoginServer";
-const QQ_METHOD: &str = "QQLogin";
-const LOGIN_MODULE: &str = "music.login.LoginServer";
-const LOGIN_METHOD: &str = "Login";
-const EXPIRED_IN: i64 = 7_776_000;
+pub(super) const QQ_MODULE: &str = "QQConnectLogin.LoginServer";
+pub(super) const QQ_METHOD: &str = "QQLogin";
+pub(super) const LOGIN_MODULE: &str = "music.login.LoginServer";
+pub(super) const LOGIN_METHOD: &str = "Login";
+pub(super) const EXPIRED_IN: i64 = 7_776_000;
 
 pub async fn refresh(client: &QqClient) -> Result<(), PlatformError> {
     let auth = &client.config().auth;
@@ -120,8 +120,9 @@ fn qq_envelope(auth: &crate::qq::auth::QqAuth, uin: &str, musickey: &str) -> Val
 }
 
 fn mobile_envelope(auth: &crate::qq::auth::QqAuth, uin: &str, musickey: &str) -> Value {
+    let musicid = auth.musicid().unwrap_or_else(|| uin.to_string());
     let mut param = json!({
-        "str_musicid": uin,
+        "str_musicid": musicid,
         "musickey": musickey,
         "loginMode": 2,
     });

@@ -912,21 +912,21 @@ pub fn parse_wechat_poll(text: &str) -> Option<(i64, Option<String>)> {
 }
 
 fn find_scalar(value: &Value, keys: &[&str]) -> Option<String> {
+    keys.iter().find_map(|key| find_key_scalar(value, key))
+}
+
+/// 按字段名的优先级递归查找；不能依赖 JSON map 的遍历顺序。
+fn find_key_scalar(value: &Value, key: &str) -> Option<String> {
     match value {
         Value::Object(map) => {
-            for (key, child) in map {
-                if keys.iter().any(|target| key == target) {
-                    if let Some(text) = scalar_string(child) {
-                        return Some(text);
-                    }
-                }
-                if let Some(found) = find_scalar(child, keys) {
-                    return Some(found);
+            if let Some(child) = map.get(key) {
+                if let Some(text) = scalar_string(child) {
+                    return Some(text);
                 }
             }
-            None
+            map.values().find_map(|child| find_key_scalar(child, key))
         }
-        Value::Array(items) => items.iter().find_map(|item| find_scalar(item, keys)),
+        Value::Array(items) => items.iter().find_map(|item| find_key_scalar(item, key)),
         _ => None,
     }
 }
@@ -1068,6 +1068,11 @@ fn env_non_empty(name: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use wiremock::matchers::{body_partial_json, method, path};
+    use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
     #[test]
     fn parses_ptui_callback() {
@@ -1165,5 +1170,129 @@ mod tests {
             Some(path.clone())
         );
         assert!(!path.exists());
+    }
+
+    #[tokio::test]
+    async fn wechat_qr_start_poll_and_exchange_keeps_refresh_material() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/wechat/qrconnect"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_string("<script>var uuid=\"wxuuid123\";</script>"),
+            )
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/wechat/qrcode/wxuuid123"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![1, 2, 3, 4]))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/wechat/l/qrconnect"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_string("window.wx_errcode=405;window.wx_code='wx-code-1';"),
+            )
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/musicu.fcg"))
+            .and(body_partial_json(json!({
+                "req": {
+                    "module": "music.login.LoginServer",
+                    "method": "Login",
+                    "param": { "code": "wx-code-1", "strAppid": WECHAT_APPID }
+                }
+            })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "req": {
+                    "code": 0,
+                    "data": {
+                        "musickey": "W_X_new_key",
+                        "str_musicid": "o9876543210",
+                        "musicid": 0,
+                        "openid": "openid-2",
+                        "refresh_token": "refresh-2",
+                        "refresh_key": "refresh-key-2",
+                        "nick": "微信用户"
+                    }
+                }
+            })))
+            .mount(&server)
+            .await;
+        let client =
+            QqLoginClient::new(QqLoginConfig::offline(server.uri())).expect("登录客户端应可初始化");
+
+        let session = client.start_wechat().await.expect("应获取微信二维码");
+        assert_eq!(session.uuid, "wxuuid123");
+        assert_eq!(session.image_bytes, vec![1, 2, 3, 4]);
+        let state = client.poll_wechat(&session).await.expect("应确认微信扫码");
+        let WechatLoginState::Confirmed { code } = state else {
+            panic!("微信扫码应返回确认状态");
+        };
+        assert_eq!(code, "wx-code-1");
+
+        let (auth, nickname) = client
+            .exchange_wechat_code(&code)
+            .await
+            .expect("微信 code 应可换取登录态");
+        assert_eq!(nickname, "微信用户");
+        assert_eq!(auth.uin().as_deref(), Some("9876543210"));
+        assert_eq!(auth.authst().as_deref(), Some("W_X_new_key"));
+        assert_eq!(auth.login_type().as_deref(), Some("1"));
+        assert_eq!(auth.refresh_token().as_deref(), Some("refresh-2"));
+        assert_eq!(auth.refresh_key().as_deref(), Some("refresh-key-2"));
+        assert_eq!(auth.openid().as_deref(), Some("openid-2"));
+    }
+
+    #[tokio::test]
+    async fn wechat_poll_maps_all_status_codes() {
+        let server = MockServer::start().await;
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counter = calls.clone();
+        Mock::given(method("GET"))
+            .and(path("/wechat/l/qrconnect"))
+            .respond_with(move |_: &Request| {
+                let index = counter.fetch_add(1, Ordering::SeqCst);
+                let body = match index {
+                    0 => "window.wx_errcode=408;window.wx_code='';".to_string(),
+                    1 => "window.wx_errcode=404;window.wx_code='';".to_string(),
+                    2 => "window.wx_errcode=405;window.wx_code='ok';".to_string(),
+                    3 => "window.wx_errcode=402;window.wx_code='';".to_string(),
+                    _ => "window.wx_errcode=403;window.wx_code='';".to_string(),
+                };
+                ResponseTemplate::new(200).set_body_string(body)
+            })
+            .mount(&server)
+            .await;
+        let client =
+            QqLoginClient::new(QqLoginConfig::offline(server.uri())).expect("登录客户端应可初始化");
+        let session = WechatLoginSession {
+            uuid: "wxuuid123".into(),
+            image_bytes: Vec::new(),
+        };
+
+        assert!(matches!(
+            client.poll_wechat(&session).await.expect("应等待扫码"),
+            WechatLoginState::Waiting
+        ));
+        assert!(matches!(
+            client.poll_wechat(&session).await.expect("应已扫码"),
+            WechatLoginState::Scanned
+        ));
+        assert!(matches!(
+            client.poll_wechat(&session).await.expect("应已确认"),
+            WechatLoginState::Confirmed { .. }
+        ));
+        assert!(matches!(
+            client.poll_wechat(&session).await.expect("应已过期"),
+            WechatLoginState::Expired
+        ));
+        assert!(matches!(
+            client.poll_wechat(&session).await.expect("应已取消"),
+            WechatLoginState::Refused
+        ));
     }
 }

@@ -26,6 +26,12 @@ pub const LOGIN_METHOD_MOBILE_PASSWORD: &str = "mobile-password";
 pub const LOGIN_METHOD_MOBILE_CAPTCHA: &str = "mobile-captcha";
 pub const LOGIN_METHOD_EMAIL_PASSWORD: &str = "email-password";
 
+/// 网易云浏览器 Cookie 导入使用的站点与登录字段。
+pub const BROWSER_COOKIE_URL: &str = "https://music.163.com";
+pub const BROWSER_COOKIE_ORIGINS: &[&str] =
+    &["https://music.163.com", "https://interface.music.163.com"];
+pub const BROWSER_COOKIE_REQUIRED_ANY: &[&[&str]] = &[&["MUSIC_U"]];
+
 /// 网易云登录入口。
 ///
 /// 网页二维码、浏览器 Cookie 导入、手机号密码、手机验证码与邮箱密码
@@ -46,7 +52,7 @@ pub const LOGIN_METHODS: &[LoginMethod] = &[
         LoginMethodKind::ImportedCookie,
         "导入浏览器 Cookie",
         LoginMethodStatus::Available,
-        "支持从 stdin 或浏览器导出的 Cookie 文件导入，校验后保存为 0600 会话",
+        "自动识别本机浏览器 profile，读取网易云网页 Cookie，校验后保存为 0600 会话",
     ),
     LoginMethod::new(
         LOGIN_METHOD_MOBILE_PASSWORD,

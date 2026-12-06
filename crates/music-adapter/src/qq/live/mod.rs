@@ -18,14 +18,14 @@
 //! - `toplist`：`music.musicToplist.Toplist/GetAll` 与 `GetDetail`；
 //! - `daily_recommendations` / `personal_fm`：账号级每日推荐与私人 FM；
 //! - `radios` / `radio_tracks`：音乐电台列表与曲目；
+//! - `podcasts` / `podcast_tracks`：长音频播客列表与节目；
 //! - `search_suggestions` / `hot_searches`：输入联想与热搜；
 //! - 歌词检索：`SearchCgiService + search_type=7`；
 //! - `album_detail` / `artist_detail`：专辑资料与曲目、歌手热门歌曲与专辑；
+//! - `mv_detail` / `mv_play_url`：`VideoDataServer` 详情与 `MvUrlProxy` 取流；
 //! - `login`：QQ / 微信扫码授权换 `qm_keyst`，Cookie 保存到 `~/.config/music-player/`；
 //! - `auth_refresh`：11109 等失效码触发单飞续期并重试一次。
 //!
-//! 未实现：长音频/播客。
-
 mod album;
 mod artist;
 mod auth_refresh;
@@ -41,8 +41,10 @@ mod load;
 mod login;
 mod lyric;
 mod map;
+mod mv;
 mod playlist;
 mod playlist_write;
+mod podcast;
 mod radio;
 mod rank;
 mod recommend;
@@ -58,7 +60,19 @@ mod features_tests;
 mod catalog_tests;
 
 #[cfg(test)]
+mod write_tests;
+
+#[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod mv_tests;
+
+#[cfg(test)]
+mod podcast_tests;
+
+#[cfg(test)]
+mod comment_write_tests;
 
 pub use config::QqLiveConfig;
 pub use cookie::default_cookie_file;
@@ -72,8 +86,9 @@ use async_trait::async_trait;
 use client::{comm, QqClient};
 use music_core::{
     Account, AlbumDetail, ArtistDetail, Availability, Comment, CommentSort, LoginMethod, Lyric,
-    Platform, PlatformCategorySupport, PlatformError, PlatformId, PlatformStatus, PlayUrl,
-    Playlist, PlaylistDetail, Quality, Radio, SearchHit, SearchQuery, Track, VipStatus,
+    MvDetail, MvPlayUrl, Platform, PlatformCategorySupport, PlatformError, PlatformId,
+    PlatformStatus, PlayUrl, Playlist, PlaylistDetail, Quality, Radio, SearchHit, SearchQuery,
+    Track, VipStatus,
 };
 use serde_json::json;
 
@@ -184,6 +199,48 @@ impl QqLivePlatform {
         radio::tracks(&self.client, radio_id, limit).await
     }
 
+    /// 长音频 / 播客列表。
+    pub async fn podcasts(&self, limit: usize) -> Result<Vec<Radio>, PlatformError> {
+        podcast::list(&self.client, limit).await
+    }
+
+    /// 长音频 / 播客节目。`podcast_id` 是长音频专辑 ID。
+    pub async fn podcast_tracks(
+        &self,
+        podcast_id: &str,
+        limit: usize,
+    ) -> Result<Vec<Track>, PlatformError> {
+        podcast::tracks(&self.client, podcast_id, limit).await
+    }
+
+    /// 发表歌曲评论，返回新评论 ID。仅 QQ 支持，且必须已登录。
+    pub async fn post_comment(
+        &self,
+        track: &Track,
+        content: &str,
+    ) -> Result<String, PlatformError> {
+        ensure_qq_track(track)?;
+        let meta = detail::fetch(&self.client, &track.source_id).await?;
+        let song_id = meta
+            .song_id
+            .ok_or_else(|| PlatformError::bad_response(ID, "QQ 歌曲详情缺少数字 song_id"))?;
+        comment::add(&self.client, song_id, content).await
+    }
+
+    /// 删除自己的评论。
+    pub async fn delete_comment(&self, comment_id: &str) -> Result<(), PlatformError> {
+        comment::delete(&self.client, comment_id).await
+    }
+
+    /// 点赞或取消赞评论。
+    pub async fn set_comment_liked(
+        &self,
+        comment_id: &str,
+        liked: bool,
+    ) -> Result<(), PlatformError> {
+        comment::set_liked(&self.client, comment_id, liked).await
+    }
+
     /// 搜索建议。
     pub async fn search_suggestions(
         &self,
@@ -258,6 +315,7 @@ impl Platform for QqLivePlatform {
         capabilities.toplist = true;
         capabilities.album_detail = true;
         capabilities.artist_detail = true;
+        capabilities.mv_detail = true;
         capabilities.daily_recommendations = true;
         capabilities.playlist_write = true;
         capabilities.liked_songs = true;
@@ -326,6 +384,14 @@ impl Platform for QqLivePlatform {
 
     async fn artist_detail(&self, artist_id: &str) -> Result<ArtistDetail, PlatformError> {
         QqLivePlatform::artist_detail(self, artist_id).await
+    }
+
+    async fn mv_detail(&self, mv_id: &str) -> Result<MvDetail, PlatformError> {
+        mv::detail(&self.client, mv_id).await
+    }
+
+    async fn mv_play_url(&self, mv_id: &str, br: u32) -> Result<MvPlayUrl, PlatformError> {
+        mv::play_url(&self.client, mv_id, br).await
     }
 
     async fn probe(&self, track: &Track) -> Result<Availability, PlatformError> {
@@ -462,6 +528,18 @@ impl Platform for QqLivePlatform {
         limit: usize,
     ) -> Result<Vec<Track>, PlatformError> {
         QqLivePlatform::radio_tracks(self, radio_id, limit).await
+    }
+
+    async fn podcasts(&self, limit: usize) -> Result<Vec<Radio>, PlatformError> {
+        QqLivePlatform::podcasts(self, limit).await
+    }
+
+    async fn podcast_tracks(
+        &self,
+        podcast_id: &str,
+        limit: usize,
+    ) -> Result<Vec<Track>, PlatformError> {
+        QqLivePlatform::podcast_tracks(self, podcast_id, limit).await
     }
 
     async fn search_suggestions(

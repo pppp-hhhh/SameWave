@@ -8,7 +8,8 @@
 //! - 或 `QQ_UIN` + `QQ_QM_KEYST` / `QQ_QQMUSIC_KEY` + 可选 `QQ_SKEY`、`QQ_GUID`；
 //! - 或 `login qq` 扫码登录后保存的会话文件。
 //!
-//! 凭据只从环境变量读入内存，不落盘、不进日志、不进测试 fixture。
+//! 凭据可从环境变量读入内存，或由扫码登录写入 `0600` 会话文件；
+//! 不打印、不进日志、不进测试 fixture。
 
 use std::env;
 use std::fmt;
@@ -30,6 +31,19 @@ pub const DEFAULT_GUID: &str = "10000";
 pub const LOGIN_METHOD_QQ_QR: &str = "qq-qr";
 pub const LOGIN_METHOD_WECHAT_QR: &str = "wechat-qr";
 pub const LOGIN_METHOD_COOKIE_IMPORT: &str = "web-cookie";
+
+/// QQ 音乐浏览器 Cookie 导入使用的站点与登录字段。
+pub const BROWSER_COOKIE_URL: &str = "https://y.qq.com";
+pub const BROWSER_COOKIE_ORIGINS: &[&str] = &[
+    "https://y.qq.com",
+    "https://music.qq.com",
+    "https://i.y.qq.com",
+    "https://c.y.qq.com",
+];
+pub const BROWSER_COOKIE_REQUIRED_ANY: &[&[&str]] = &[
+    &["uin", "p_uin", "qqmusic_uin", "pt2gguin"],
+    &["qm_keyst", "qqmusic_key", "musickey", "skey"],
+];
 
 /// QQ 音乐登录入口。
 ///
@@ -58,7 +72,7 @@ pub const LOGIN_METHODS: &[LoginMethod] = &[
         LoginMethodKind::ImportedCookie,
         "导入 QQ 音乐 Cookie",
         LoginMethodStatus::Available,
-        "支持从 stdin 或浏览器导出的 Cookie 文件导入，校验后保存为 0600 会话",
+        "自动识别本机浏览器 profile，读取 QQ 音乐网页 Cookie，校验后保存为 0600 会话",
     ),
 ];
 
@@ -417,6 +431,28 @@ fn parse_cookie(cookie: &str) -> AuthFields {
             "refresh_key" => fields.refresh_key = Some(value.to_string()),
             "access_token" => fields.access_token = Some(value.to_string()),
             "expired_at" | "expires_at" => fields.expired_at = Some(value.to_string()),
+            // QQ 网页授权把同一组换票材料写成 psrf_qq*；浏览器导出的 Cookie
+            // 通常只有这一组名字。显式字段优先，避免刷新后旧别名覆盖新值。
+            "psrf_qqrefresh_token" => {
+                if fields.refresh_token.is_none() {
+                    fields.refresh_token = Some(value.to_string());
+                }
+            }
+            "psrf_qqaccess_token" => {
+                if fields.access_token.is_none() {
+                    fields.access_token = Some(value.to_string());
+                }
+            }
+            "psrf_qqopenid" => {
+                if fields.openid.is_none() {
+                    fields.openid = Some(value.to_string());
+                }
+            }
+            "psrf_qqunionid" => {
+                if fields.unionid.is_none() {
+                    fields.unionid = Some(value.to_string());
+                }
+            }
             _ => {}
         }
     }
@@ -473,6 +509,32 @@ mod tests {
 
         assert!(auth.is_logged_in());
         assert_eq!(auth.uin().as_deref(), Some("123456"));
+    }
+
+    #[test]
+    fn cookie_parses_psrf_login_material() {
+        let auth = QqAuth::from_cookie(
+            "uin=o123456; qm_keyst=fake-key; psrf_qqrefresh_token=fake-refresh; \
+             psrf_qqaccess_token=fake-access; psrf_qqopenid=fake-openid; \
+             psrf_qqunionid=fake-union",
+        );
+
+        assert_eq!(auth.refresh_token().as_deref(), Some("fake-refresh"));
+        assert_eq!(auth.access_token().as_deref(), Some("fake-access"));
+        assert_eq!(auth.openid().as_deref(), Some("fake-openid"));
+        assert_eq!(auth.unionid().as_deref(), Some("fake-union"));
+    }
+
+    #[test]
+    fn explicit_refresh_fields_win_over_psrf_aliases() {
+        let auth = QqAuth::from_cookie(
+            "uin=o123456; qm_keyst=fake-key; refresh_token=new-refresh; \
+             psrf_qqrefresh_token=old-refresh; openid=new-openid; \
+             psrf_qqopenid=old-openid",
+        );
+
+        assert_eq!(auth.refresh_token().as_deref(), Some("new-refresh"));
+        assert_eq!(auth.openid().as_deref(), Some("new-openid"));
     }
 
     #[test]
