@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1792" height="1024" viewBox="0 0 1792 1024">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#111827"/>
+      <stop offset="55%" stop-color="#172554"/>
+      <stop offset="100%" stop-color="#312e81"/>
+    </linearGradient>
+    <linearGradient id="layer" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="rgba(148,163,184,.16)"/>
+      <stop offset="100%" stop-color="rgba(59,130,246,.13)"/>
+    </linearGradient>
+    <marker id="arrow" markerWidth="10" markerHeight="8" refX="8" refY="4" orient="auto">
+      <path d="M0 0 L9 4 L0 8 Z" fill="#e5e7eb"/>
+    </marker>
+    <marker id="dash-arrow" markerWidth="10" markerHeight="8" refX="8" refY="4" orient="auto">
+      <path d="M0 0 L9 4 L0 8 Z" fill="#93c5fd"/>
+    </marker>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #f8fafc; }
+      .title { font-size: 44px; font-weight: 800; letter-spacing: 1px; }
+      .subtitle { font-size: 18px; fill: #bfdbfe; }
+      .layer-title { font-size: 23px; font-weight: 700; }
+      .card { font-size: 19px; font-weight: 600; }
+      .box { rx: 22; fill: url(#layer); stroke: rgba(191,219,254,.75); stroke-width: 2; }
+      .card-box { rx: 14; fill: rgba(15,23,42,.62); stroke: rgba(191,219,254,.65); stroke-width: 1.5; }
+      .flow { stroke: #e5e7eb; stroke-width: 4; marker-end: url(#arrow); }
+      .support { stroke: #93c5fd; stroke-width: 3; stroke-dasharray: 8 8; marker-end: url(#dash-arrow); }
+    </style>
+  </defs>
+
+  <rect width="1792" height="1024" fill="url(#background)"/>
+  <text x="896" y="70" text-anchor="middle" class="title">SameWave Architecture</text>
+  <text x="896" y="106" text-anchor="middle" class="subtitle">Rust workspace · 7 crates · platform-agnostic application layer</text>
+
+  <rect x="120" y="142" width="1150" height="132" class="box"/>
+  <text x="695" y="175" text-anchor="middle" class="layer-title">Terminal UI</text>
+  <rect x="215" y="203" width="360" height="48" class="card-box"/>
+  <text x="395" y="234" text-anchor="middle" class="card">CLI</text>
+  <rect x="815" y="203" width="360" height="48" class="card-box"/>
+  <text x="995" y="234" text-anchor="middle" class="card">Ratatui TUI</text>
+
+  <line x1="395" y1="274" x2="395" y2="323" class="flow"/>
+  <line x1="695" y1="274" x2="695" y2="323" class="flow"/>
+  <line x1="995" y1="274" x2="995" y2="323" class="flow"/>
+
+  <rect x="120" y="327" width="1150" height="140" class="box"/>
+  <text x="695" y="361" text-anchor="middle" class="layer-title">Application Services</text>
+  <rect x="165" y="388" width="226" height="48" class="card-box"/>
+  <text x="278" y="419" text-anchor="middle" class="card">Aggregation</text>
+  <rect x="421" y="388" width="226" height="48" class="card-box"/>
+  <text x="534" y="419" text-anchor="middle" class="card">Source Switching</text>
+  <rect x="677" y="388" width="226" height="48" class="card-box"/>
+  <text x="790" y="419" text-anchor="middle" class="card">Playlist Migration</text>
+  <rect x="933" y="388" width="226" height="48" class="card-box"/>
+  <text x="1046" y="419" text-anchor="middle" class="card">Sessions</text>
+
+  <line x1="695" y1="467" x2="695" y2="516" class="flow"/>
+
+  <rect x="120" y="520" width="1150" height="140" class="box"/>
+  <text x="695" y="554" text-anchor="middle" class="layer-title">Platform Adapters</text>
+  <rect x="200" y="581" width="270" height="48" class="card-box"/>
+  <text x="335" y="612" text-anchor="middle" class="card">NetEase Web</text>
+  <rect x="560" y="581" width="270" height="48" class="card-box"/>
+  <text x="695" y="612" text-anchor="middle" class="card">Kugou Public API</text>
+  <rect x="920" y="581" width="270" height="48" class="card-box"/>
+  <text x="1055" y="612" text-anchor="middle" class="card">QQ Community Web</text>
+
+  <line x1="335" y1="660" x2="335" y2="709" class="flow"/>
+  <line x1="695" y1="660" x2="695" y2="709" class="flow"/>
+  <line x1="1055" y1="660" x2="1055" y2="709" class="flow"/>
+
+  <rect x="120" y="713" width="1150" height="140" class="box"/>
+  <text x="695" y="747" text-anchor="middle" class="layer-title">Foundation</text>
+  <rect x="165" y="774" width="226" height="48" class="card-box"/>
+  <text x="278" y="805" text-anchor="middle" class="card">Domain Models</text>
+  <rect x="449" y="774" width="226" height="48" class="card-box"/>
+  <text x="562" y="805" text-anchor="middle" class="card">Platform Trait</text>
+  <rect x="733" y="774" width="226" height="48" class="card-box"/>
+  <text x="846" y="805" text-anchor="middle" class="card">Secure Store</text>
+  <rect x="1017" y="774" width="226" height="48" class="card-box"/>
+  <text x="1130" y="805" text-anchor="middle" class="card">Local Library</text>
+
+  <line x1="335" y1="853" x2="335" y2="902" class="flow"/>
+  <line x1="695" y1="853" x2="695" y2="902" class="flow"/>
+  <line x1="1055" y1="853" x2="1055" y2="902" class="flow"/>
+
+  <rect x="120" y="906" width="1150" height="100" class="box"/>
+  <text x="695" y="938" text-anchor="middle" class="layer-title">Playback</text>
+  <rect x="205" y="948" width="270" height="42" class="card-box"/>
+  <text x="340" y="976" text-anchor="middle" class="card">Queue</text>
+  <rect x="560" y="948" width="270" height="42" class="card-box"/>
+  <text x="695" y="976" text-anchor="middle" class="card">Lyrics Sync</text>
+  <rect x="915" y="948" width="270" height="42" class="card-box"/>
+  <text x="1050" y="976" text-anchor="middle" class="card">Rodio</text>
+
+  <rect x="1400" y="570" width="180" height="72" rx="18" fill="rgba(15,23,42,.72)" stroke="rgba(147,197,253,.75)" stroke-width="1.5"/>
+  <text x="1490" y="600" text-anchor="middle" class="card">Credentials</text>
+  <text x="1490" y="625" text-anchor="middle" class="subtitle">System keychain</text>
+  <line x1="1270" y1="590" x2="1392" y2="590" class="support"/>
+
+  <rect x="1400" y="665" width="180" height="72" rx="18" fill="rgba(15,23,42,.72)" stroke="rgba(147,197,253,.75)" stroke-width="1.5"/>
+  <text x="1490" y="695" text-anchor="middle" class="card">TTL URL Cache</text>
+  <text x="1490" y="720" text-anchor="middle" class="subtitle">Signed URLs only</text>
+  <line x1="1270" y1="640" x2="1392" y2="695" class="support"/>
+</svg>
