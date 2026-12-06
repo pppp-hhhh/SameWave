@@ -7,7 +7,7 @@ use super::super::{
 use crate::render;
 use anyhow::{anyhow, Result};
 use music_core::{Availability, SearchCategory, SearchHit, SearchQuery, Track};
-use music_matcher as matcher;
+use music_service::matcher;
 
 pub async fn cmd_play(
     keyword: &str,

@@ -238,17 +238,31 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn cookie_import_method_requires_payload() {
+    async fn browser_import_rejects_non_import_login_method() {
         let error = cmd_login(
             "qq",
             LoginOptions {
-                method: Some(music_adapter::qq::auth::LOGIN_METHOD_COOKIE_IMPORT.into()),
+                method: Some(music_adapter::qq::auth::LOGIN_METHOD_QQ_QR.into()),
+                browser: Some("chrome".into()),
                 ..LoginOptions::default()
             },
         )
         .await
-        .expect_err("没有输入时不应进入网络校验");
-        assert!(error.to_string().contains("--input-file"));
-        assert!(error.to_string().contains("--input-stdin"));
+        .expect_err("扫码方式不能使用浏览器 Cookie 导入");
+        assert!(error.to_string().contains("不接受浏览器 Cookie"));
+    }
+
+    #[tokio::test]
+    async fn kugou_rejects_browser_cookie_import() {
+        let error = cmd_login(
+            "kugou",
+            LoginOptions {
+                browser: Some("chrome".into()),
+                ..LoginOptions::default()
+            },
+        )
+        .await
+        .expect_err("酷狗 token 会话不能从浏览器 Cookie 导入");
+        assert!(error.to_string().contains("token JSON"));
     }
 }

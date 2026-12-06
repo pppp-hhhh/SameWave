@@ -357,6 +357,7 @@ pub(super) fn draw_playlist_tracks(frame: &mut Frame, area: Rect, app: &App) {
             ListItem::new(vec![first, second])
         })
         .collect();
+    let items = spaced_list_items(items);
 
     let list = List::new(items)
         .block(block)
@@ -368,9 +369,9 @@ pub(super) fn draw_playlist_tracks(frame: &mut Frame, area: Rect, app: &App) {
         )
         .highlight_symbol("▶ ");
     let mut state = ListState::default();
-    state.select(Some(
+    state.select(Some(spaced_list_index(
         app.playlist_track_index.min(app.playlist_tracks.len() - 1),
-    ));
+    )));
     frame.render_stateful_widget(list, area, &mut state);
 }
 

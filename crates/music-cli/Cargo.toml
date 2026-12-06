@@ -11,7 +11,6 @@ path = "src/main.rs"
 [dependencies]
 music-core.workspace = true
 music-adapter.workspace = true
-music-matcher.workspace = true
 music-service.workspace = true
 music-player.workspace = true
 music-store.workspace = true
@@ -28,6 +27,8 @@ qrcode.workspace = true
 image.workspace = true
 rqrr.workspace = true
 rpassword.workspace = true
+cookie-scoop.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 async-trait.workspace = true

@@ -1,9 +1,11 @@
 //! 三平台登录、会话导入/刷新/登出与二维码落地。
 
 use super::super::parse_platform;
+use crate::browser_cookie::{self, BrowserCookieSource, BrowserKind};
 use crate::render;
 use anyhow::{anyhow, Result};
 use music_core::{LoginMethod, LoginMethodKind, PlatformId, PlatformStatus};
+use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 
 /// `music login` 的输入选项。
@@ -18,6 +20,8 @@ pub struct LoginOptions {
     pub reset_kugou_salt: bool,
     pub input_file: Option<PathBuf>,
     pub input_stdin: bool,
+    pub browser: Option<String>,
+    pub profile: Option<String>,
     pub clear_session: bool,
     pub list_methods: bool,
     pub send_code: bool,
@@ -39,6 +43,39 @@ pub async fn cmd_login(platform: &str, options: LoginOptions) -> Result<()> {
 
     if options.refresh {
         return refresh_platform(id).await;
+    }
+
+    let browser = options
+        .browser
+        .as_deref()
+        .map(|value| {
+            BrowserKind::parse(value).ok_or_else(|| {
+                anyhow!(
+                    "未知浏览器 `{value}`；可用: chrome|chromium|brave|arc|dia|edge|firefox|safari"
+                )
+            })
+        })
+        .transpose()?;
+
+    if browser.is_some() || options.profile.is_some() {
+        if !matches!(id, PlatformId::Netease | PlatformId::QQ) {
+            return Err(anyhow!(
+                "{} 的登录会话是 token JSON，不是浏览器 Cookie；请使用 `--input-file <路径>` 导入",
+                id.display_name()
+            ));
+        }
+        if let Some(method_id) = options.method.as_deref() {
+            let method = resolve_login_method(id, Some(method_id))?;
+            if method.kind != LoginMethodKind::ImportedCookie {
+                return Err(anyhow!(
+                    "{} 的登录方式 `{}` 不接受浏览器 Cookie；请使用 `--method {}`",
+                    id.display_name(),
+                    method.id,
+                    import_method_id(id)
+                ));
+            }
+        }
+        return import_from_browser(id, browser, options.profile.as_deref()).await;
     }
 
     if options.input_file.is_some() || options.input_stdin {
@@ -63,8 +100,11 @@ pub async fn cmd_login(platform: &str, options: LoginOptions) -> Result<()> {
     let selected = resolve_login_method(id, options.method.as_deref())?;
 
     if selected.kind == LoginMethodKind::ImportedCookie {
+        if matches!(id, PlatformId::Netease | PlatformId::QQ) {
+            return import_from_browser(id, None, None).await;
+        }
         return Err(anyhow!(
-            "{} 的登录方式 `{}` 需要会话内容；请追加 `--input-file <路径>` 或 `--input-stdin`",
+            "{} 的登录方式 `{}` 需要酷狗 token 会话 JSON；请追加 `--input-file <路径>` 或 `--input-stdin`",
             id.display_name(),
             selected.id
         ));
@@ -129,7 +169,12 @@ fn print_login_methods(id: PlatformId) {
     }
     println!();
     render::note(&format!(
-        "导入会话: music login {} --input-file <路径>  或  --input-stdin",
+        "从浏览器导入: music login {} --method {}",
+        id.as_str(),
+        import_method_id(id)
+    ));
+    render::note(&format!(
+        "兼容文件导入: music login {} --input-file <路径>  或  --input-stdin",
         id.as_str()
     ));
     render::note(&format!("删除本地会话: music logout {}", id.as_str()));
@@ -179,6 +224,101 @@ async fn import_login_payload(id: PlatformId, payload: &str) -> Result<()> {
     let report = crate::session::import_session(id, payload).await?;
     render_session_report(&report);
     Ok(())
+}
+
+async fn import_from_browser(
+    id: PlatformId,
+    browser: Option<BrowserKind>,
+    profile: Option<&str>,
+) -> Result<()> {
+    let detected = browser_cookie::detect_sources();
+    let candidates = browser_cookie::filter_sources(&detected, browser, profile);
+    let source = choose_browser_source(id, &detected, &candidates, browser, profile)?;
+
+    render::header(&format!("从浏览器导入{}登录态", id.display_name()));
+    render::note(&format!("使用 {}", source.display_name()));
+    render::note("Cookie 只在本机内存中读取并校验，不显示、不写日志。");
+
+    let payload = browser_cookie::read_cookie_header(id, &source).await?;
+    import_login_payload(id, &payload).await
+}
+
+fn choose_browser_source(
+    platform: PlatformId,
+    detected: &[BrowserCookieSource],
+    candidates: &[&BrowserCookieSource],
+    browser: Option<BrowserKind>,
+    profile: Option<&str>,
+) -> Result<BrowserCookieSource> {
+    if detected.is_empty() {
+        return Err(anyhow!(
+            "没有检测到可读取的浏览器 Cookie 存储；请先在 Chrome / Firefox / Safari 等浏览器登录{}，或使用 `--input-file` 导入",
+            platform.display_name()
+        ));
+    }
+    if candidates.is_empty() {
+        let filter = match (browser, profile) {
+            (Some(browser), Some(profile)) => {
+                format!(" {}（profile：{profile}）", browser.label())
+            }
+            (Some(browser), None) => format!(" {}", browser.label()),
+            (None, Some(profile)) => format!(" profile `{profile}`"),
+            (None, None) => String::new(),
+        };
+        return Err(anyhow!(
+            "未检测到匹配{filter} 的浏览器 Cookie；已检测到: {}",
+            detected
+                .iter()
+                .map(BrowserCookieSource::display_name)
+                .collect::<Vec<_>>()
+                .join("、")
+        ));
+    }
+    if candidates.len() == 1 {
+        return Ok((*candidates[0]).clone());
+    }
+
+    if !std::io::stdin().is_terminal() {
+        return Err(anyhow!(
+            "检测到多个浏览器 profile：{}；非交互环境请用 `--browser` 和 `--profile` 指定",
+            candidates
+                .iter()
+                .map(|source| source.display_name())
+                .collect::<Vec<_>>()
+                .join("、")
+        ));
+    }
+
+    println!();
+    render::note(&format!(
+        "检测到 {} 个浏览器 Cookie 来源：",
+        candidates.len()
+    ));
+    for (index, source) in candidates.iter().enumerate() {
+        println!("  {}. {}", index + 1, source.display_name());
+    }
+    render::note("Cookie 只在本机读取；不会输出 Cookie 值。");
+    print!("选择要导入的浏览器 [1-{}]（默认 1）: ", candidates.len());
+    use std::io::Write;
+    std::io::stdout()
+        .flush()
+        .map_err(|error| anyhow!("刷新提示失败: {error}"))?;
+    let mut input = String::new();
+    std::io::stdin()
+        .read_line(&mut input)
+        .map_err(|error| anyhow!("读取浏览器选择失败: {error}"))?;
+    let input = input.trim();
+    let index = if input.is_empty() {
+        0
+    } else {
+        input
+            .parse::<usize>()
+            .ok()
+            .filter(|index| (1..=candidates.len()).contains(index))
+            .map(|index| index - 1)
+            .ok_or_else(|| anyhow!("浏览器选择必须是 1-{} 之间的数字", candidates.len()))?
+    };
+    Ok((*candidates[index]).clone())
 }
 
 fn render_session_report(report: &crate::session::SessionReport) {

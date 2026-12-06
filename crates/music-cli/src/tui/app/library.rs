@@ -1,6 +1,8 @@
 //! 本地曲库、每日推荐与“我喜欢的音乐”。
 
 use super::*;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 impl App {
     pub(super) fn open_local_browser(&mut self) {
@@ -22,6 +24,7 @@ impl App {
         self.focus = Focus::Results;
         self.local_query.clear();
         self.local_input.clear();
+        self.local_directory = None;
         self.reload_local_library();
     }
 
@@ -53,7 +56,7 @@ impl App {
                 self.error = None;
                 if total == 0 {
                     self.log(format!(
-                        "本地库为空：先运行 music local scan <目录>（索引 {}）",
+                        "本地库为空：按 o 选择音乐文件夹并扫描（索引 {}）",
                         path.display()
                     ));
                 } else if self.local_query.trim().is_empty() {
@@ -67,6 +70,225 @@ impl App {
                 self.local_tracks.clear();
                 self.local_index = 0;
                 let message = format!("读取本地库失败: {error:#}");
+                self.error = Some(message.clone());
+                self.log(message);
+            }
+        }
+    }
+
+    fn local_picker_start_path(&self) -> PathBuf {
+        if let Some(root) = self
+            .local_library
+            .as_ref()
+            .and_then(|library| library.roots().iter().rev().find(|root| root.is_dir()))
+        {
+            return root.clone();
+        }
+        if let Some(home) = std::env::var_os("HOME")
+            .or_else(|| std::env::var_os("USERPROFILE"))
+            .map(PathBuf::from)
+        {
+            let music = home.join("Music");
+            if music.is_dir() {
+                return music;
+            }
+            if home.is_dir() {
+                return home;
+            }
+        }
+        std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+    }
+
+    pub(super) fn open_local_directory_picker(&mut self) {
+        let path = self.local_picker_start_path();
+        self.open_local_directory_picker_at(path);
+    }
+
+    pub(super) fn open_local_directory_picker_at(&mut self, path: PathBuf) {
+        match list_local_subdirectories(&path) {
+            Ok((path, entries)) => {
+                self.local_directory = Some(LocalDirectoryPicker {
+                    path,
+                    entries,
+                    index: 0,
+                });
+                self.local_browser = LocalBrowser::DirectoryPicker;
+                self.mode = Mode::Normal;
+                self.error = None;
+            }
+            Err(error) => {
+                let message = format!("无法打开文件夹 {}: {error}", path.display());
+                self.error = Some(message.clone());
+                self.log(message);
+            }
+        }
+    }
+
+    fn move_local_directory_selection(&mut self, delta: isize) {
+        let Some(picker) = self.local_directory.as_mut() else {
+            return;
+        };
+        if picker.entries.is_empty() {
+            return;
+        }
+        picker.index =
+            (picker.index as isize + delta).clamp(0, picker.entries.len() as isize - 1) as usize;
+    }
+
+    fn enter_selected_local_directory(&mut self) {
+        let Some(path) = self
+            .local_directory
+            .as_ref()
+            .and_then(|picker| picker.entries.get(picker.index))
+            .cloned()
+        else {
+            self.log("当前文件夹没有可进入的子目录；按 s 扫描当前目录");
+            return;
+        };
+        self.open_local_directory_picker_at(path);
+    }
+
+    fn open_parent_local_directory(&mut self) {
+        let Some(path) = self
+            .local_directory
+            .as_ref()
+            .and_then(|picker| picker.path.parent())
+            .map(Path::to_path_buf)
+        else {
+            self.log("已经位于文件系统根目录");
+            return;
+        };
+        self.open_local_directory_picker_at(path);
+    }
+
+    fn reload_local_directory(&mut self) {
+        let Some((path, index)) = self
+            .local_directory
+            .as_ref()
+            .map(|picker| (picker.path.clone(), picker.index))
+        else {
+            return;
+        };
+        match list_local_subdirectories(&path) {
+            Ok((path, entries)) => {
+                self.local_directory = Some(LocalDirectoryPicker {
+                    path,
+                    index: index.min(entries.len().saturating_sub(1)),
+                    entries,
+                });
+                self.error = None;
+            }
+            Err(error) => {
+                let message = format!("重新读取文件夹失败 {}: {error}", path.display());
+                self.error = Some(message.clone());
+                self.log(message);
+            }
+        }
+    }
+
+    pub(super) fn start_local_scan(&mut self, root: PathBuf, tx: &UnboundedSender<AppEvent>) {
+        if self.local_scanning {
+            self.log("本地扫描正在进行，请等待当前任务完成");
+            return;
+        }
+        let Some(index_path) = self.local_index_path.clone() else {
+            let message = "无法确定本地库索引路径（HOME/USERPROFILE 未设置）".to_string();
+            self.error = Some(message.clone());
+            self.log(message);
+            return;
+        };
+        let root = match fs::canonicalize(&root) {
+            Ok(path) => path,
+            Err(error) => {
+                let message = format!("扫描路径不可读 {}: {error}", root.display());
+                self.error = Some(message.clone());
+                self.log(message);
+                return;
+            }
+        };
+        match fs::metadata(&root) {
+            Ok(metadata) if metadata.is_dir() || metadata.is_file() => {}
+            Ok(_) => {
+                let message = format!("扫描路径不是文件或目录: {}", root.display());
+                self.error = Some(message.clone());
+                self.log(message);
+                return;
+            }
+            Err(error) => {
+                let message = format!("读取扫描路径失败 {}: {error}", root.display());
+                self.error = Some(message.clone());
+                self.log(message);
+                return;
+            }
+        }
+
+        self.local_scan_seq = self.local_scan_seq.wrapping_add(1);
+        let seq = self.local_scan_seq;
+        self.local_scanning = true;
+        self.local_scan_root = Some(root.clone());
+        self.local_directory = None;
+        self.local_browser = LocalBrowser::Browse;
+        self.mode = Mode::Normal;
+        self.error = None;
+        self.log(format!("开始扫描本地文件夹：{}", root.display()));
+
+        let task_root = root.clone();
+        let tx = tx.clone();
+        let _scan_task = tokio::task::spawn_blocking(move || {
+            let result =
+                (|| -> anyhow::Result<(music_local::LocalLibrary, music_local::ScanReport)> {
+                    let mut library = music_local::LocalLibrary::load(&index_path)?;
+                    library.set_index_path(Some(index_path.clone()));
+                    let report = library.scan(&[task_root])?;
+                    library.save()?;
+                    Ok((library, report))
+                })()
+                .map_err(|error| format!("{error:#}"));
+            let _ = tx.send(AppEvent::LocalScanDone { seq, root, result });
+        });
+    }
+
+    pub(super) fn on_local_scan_done(
+        &mut self,
+        seq: u64,
+        root: PathBuf,
+        result: Result<(music_local::LocalLibrary, music_local::ScanReport), String>,
+    ) {
+        if seq != self.local_scan_seq {
+            return;
+        }
+        self.local_scanning = false;
+        self.local_scan_root = None;
+        match result {
+            Ok((library, report)) => {
+                self.local_library = Some(library);
+                self.apply_local_query();
+                self.local_last_scan = Some(LocalScanSummary {
+                    root: root.clone(),
+                    report: report.clone(),
+                });
+                for error in report.errors.iter().take(3) {
+                    self.log(format!(
+                        "扫描跳过 {}: {}",
+                        error.path.display(),
+                        error.message
+                    ));
+                }
+                let mut message = format!(
+                    "扫描完成：发现 {} 首，新增 {}，更新 {}，未变 {}，移除 {}",
+                    report.scanned, report.added, report.updated, report.unchanged, report.removed
+                );
+                if !report.errors.is_empty() {
+                    message.push_str(&format!(
+                        "；{} 个文件解析失败，已用文件名兜底",
+                        report.errors.len()
+                    ));
+                }
+                self.log(message);
+                self.error = None;
+            }
+            Err(error) => {
+                let message = format!("扫描本地文件夹失败 {}: {error}", root.display());
                 self.error = Some(message.clone());
                 self.log(message);
             }
@@ -129,6 +351,7 @@ impl App {
         self.mode = Mode::Normal;
         self.local_query.clear();
         self.local_input.clear();
+        self.local_directory = None;
         self.error = None;
     }
 
@@ -158,6 +381,9 @@ impl App {
         if self.local_browser == LocalBrowser::Hidden || self.focus == Focus::Queue {
             return false;
         }
+        if self.local_browser == LocalBrowser::DirectoryPicker {
+            return self.handle_local_directory_key(key, tx);
+        }
         match key.code {
             KeyCode::Esc => {
                 self.close_local_browser();
@@ -165,6 +391,10 @@ impl App {
             }
             KeyCode::Char('F') | KeyCode::Char('u') => {
                 self.reload_local_library();
+                true
+            }
+            KeyCode::Char('o') => {
+                self.open_local_directory_picker();
                 true
             }
             KeyCode::Char('/') => {
@@ -233,6 +463,65 @@ impl App {
             }
             _ => false,
         }
+    }
+
+    fn handle_local_directory_key(
+        &mut self,
+        key: KeyEvent,
+        tx: &UnboundedSender<AppEvent>,
+    ) -> bool {
+        match key.code {
+            KeyCode::Esc => {
+                self.local_directory = None;
+                self.local_browser = LocalBrowser::Browse;
+                self.error = None;
+            }
+            KeyCode::Up | KeyCode::Char('k') => self.move_local_directory_selection(-1),
+            KeyCode::Down | KeyCode::Char('j') => self.move_local_directory_selection(1),
+            KeyCode::Home | KeyCode::Char('g') => {
+                if let Some(picker) = self.local_directory.as_mut() {
+                    picker.index = 0;
+                }
+            }
+            KeyCode::End | KeyCode::Char('G') => {
+                if let Some(picker) = self.local_directory.as_mut() {
+                    picker.index = picker.entries.len().saturating_sub(1);
+                }
+            }
+            KeyCode::Enter | KeyCode::Right | KeyCode::Char('l') => {
+                self.enter_selected_local_directory();
+            }
+            KeyCode::Left | KeyCode::Char('h') | KeyCode::Backspace => {
+                self.open_parent_local_directory();
+            }
+            KeyCode::Char('s') => {
+                if let Some(path) = self
+                    .local_directory
+                    .as_ref()
+                    .map(|picker| picker.path.clone())
+                {
+                    self.start_local_scan(path, tx);
+                }
+            }
+            KeyCode::Char(' ') => {
+                let path = self
+                    .local_directory
+                    .as_ref()
+                    .and_then(|picker| picker.entries.get(picker.index))
+                    .cloned()
+                    .or_else(|| {
+                        self.local_directory
+                            .as_ref()
+                            .map(|picker| picker.path.clone())
+                    });
+                if let Some(path) = path {
+                    self.start_local_scan(path, tx);
+                }
+            }
+            KeyCode::Char('r') => self.reload_local_directory(),
+            _ => return false,
+        }
+        true
     }
 
     pub(super) fn track_view_supported(&mut self, view: TrackBrowser) -> bool {
@@ -581,4 +870,30 @@ impl App {
             _ => false,
         }
     }
+}
+
+fn list_local_subdirectories(path: &Path) -> Result<(PathBuf, Vec<PathBuf>), String> {
+    let path = fs::canonicalize(path).map_err(|error| format!("路径不存在或不可读: {error}"))?;
+    let metadata = fs::metadata(&path).map_err(|error| format!("读取目录失败: {error}"))?;
+    if !metadata.is_dir() {
+        return Err("不是文件夹".to_string());
+    }
+    let entries = fs::read_dir(&path).map_err(|error| format!("读取目录失败: {error}"))?;
+    let mut directories = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        if name.to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let entry_path = entry.path();
+        if entry_path.is_dir() {
+            directories.push(entry_path);
+        }
+    }
+    directories.sort_by_key(|path| {
+        path.file_name()
+            .map(|name| name.to_string_lossy().to_lowercase())
+            .unwrap_or_default()
+    });
+    Ok((path, directories))
 }

@@ -1,5 +1,6 @@
 //! TUI 状态模型、登录表单与后台事件定义。
 
+use crate::browser_cookie::BrowserCookieSource;
 use anyhow::Result;
 use crossterm::event::KeyEvent;
 use music_core::{
@@ -8,6 +9,7 @@ use music_core::{
     SearchCategory, SearchHit, Track,
 };
 use music_player::lyric_sync::LyricCursor;
+use std::path::PathBuf;
 
 pub(super) fn format_duration_secs(seconds: u32) -> String {
     format!("{:02}:{:02}", seconds / 60, seconds % 60)
@@ -98,6 +100,11 @@ pub(crate) enum AppEvent {
         seq: u64,
         result: Result<String, String>,
     },
+    LocalScanDone {
+        seq: u64,
+        root: PathBuf,
+        result: Result<(music_local::LocalLibrary, music_local::ScanReport), String>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,6 +147,22 @@ pub(crate) enum TrackBrowser {
 pub(crate) enum LocalBrowser {
     Hidden,
     Browse,
+    DirectoryPicker,
+}
+
+/// 本地目录选择器：只列出当前目录下可进入的子目录。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct LocalDirectoryPicker {
+    pub path: PathBuf,
+    pub entries: Vec<PathBuf>,
+    pub index: usize,
+}
+
+/// 最近一次本地扫描的摘要，用于在本地库头部持续展示结果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct LocalScanSummary {
+    pub root: PathBuf,
+    pub report: music_local::ScanReport,
 }
 
 /// 专辑 / 歌手浏览层。与单曲搜索、歌单浏览、播放队列互不覆盖。
@@ -521,26 +544,23 @@ impl LoginFlow {
     }
 }
 
-/// 登录方式列表末尾的账号操作。
+/// 登录方式列表末尾的账号操作。登录态检测自动执行，不占用登录方式编号。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AccountAction {
-    Refresh,
     Logout,
 }
 
 impl AccountAction {
-    pub(crate) const ALL: [Self; 2] = [Self::Refresh, Self::Logout];
+    pub(crate) const ALL: [Self; 1] = [Self::Logout];
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Refresh => "刷新登录态",
             Self::Logout => "退出登录",
         }
     }
 
     pub(crate) fn note(self) -> &'static str {
         match self {
-            Self::Refresh => "真实刷新票据；网易云网页 Cookie 只做在线复核",
             Self::Logout => "删除本地会话文件",
         }
     }
@@ -618,7 +638,15 @@ pub(crate) enum LoginState {
     Form {
         form: LoginForm,
     },
-    /// 刷新登录态 / 退出登录。
+    /// 从本机浏览器导入网易云 / QQ Cookie。
+    BrowserPicker {
+        platform: PlatformId,
+        method_id: &'static str,
+        sources: Vec<BrowserCookieSource>,
+        index: usize,
+        notice: Option<String>,
+    },
+    /// 删除本地登录会话。
     AccountAction {
         platform: PlatformId,
         action: AccountAction,
@@ -692,6 +720,9 @@ pub(crate) struct LoginForm {
 impl LoginForm {
     pub(super) fn for_method(platform: PlatformId, method: LoginMethod) -> Option<Self> {
         if method.kind == LoginMethodKind::ImportedCookie {
+            if platform != PlatformId::Kugou {
+                return None;
+            }
             let title = match platform {
                 PlatformId::Netease => "导入网易云 Cookie",
                 PlatformId::Kugou => "导入酷狗登录会话",
@@ -888,6 +919,10 @@ pub(crate) enum LoginRequest {
     ImportSession {
         platform: PlatformId,
         path: String,
+    },
+    ImportBrowser {
+        platform: PlatformId,
+        source: BrowserCookieSource,
     },
     CellphonePassword {
         phone: String,

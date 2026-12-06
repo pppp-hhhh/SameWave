@@ -24,7 +24,7 @@ impl Platform for TestPlatform {
     }
 
     fn capabilities(&self) -> music_core::PlatformCapabilities {
-        if self.id() == PlatformId::Netease {
+        if matches!(self.id(), PlatformId::Netease | PlatformId::QQ) {
             music_core::PlatformCapabilities {
                 playlist_search: true,
                 my_playlists: true,
@@ -370,6 +370,107 @@ fn local_track_enter_plays_without_network_resolution() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+#[tokio::test]
+async fn local_directory_picker_navigates_and_scans_in_background() {
+    let (root, index) = local_test_library("directory-scan");
+    let album = root.join("专辑");
+    std::fs::create_dir_all(&album).expect("创建专辑目录");
+    write_test_wav(&album.join("陈奕迅 - 富士山下.wav"));
+
+    let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
+    app.local_index_path = Some(index);
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+
+    app.handle_key(KeyEvent::new(KeyCode::Char('F'), KeyModifiers::NONE), &tx);
+    app.handle_key(KeyEvent::new(KeyCode::Char('o'), KeyModifiers::NONE), &tx);
+
+    assert_eq!(app.local_browser, LocalBrowser::DirectoryPicker);
+    let picker = app.local_directory.as_ref().expect("应打开目录选择器");
+    assert_eq!(picker.path, root.canonicalize().expect("规范化测试目录"));
+    assert!(picker.entries.iter().any(|path| path.ends_with("专辑")));
+
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), &tx);
+    assert_eq!(
+        app.local_directory.as_ref().map(|picker| &picker.path),
+        Some(&album.canonicalize().expect("规范化专辑目录"))
+    );
+
+    app.handle_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::NONE), &tx);
+    assert!(app.local_scanning);
+    assert_eq!(app.local_browser, LocalBrowser::Browse);
+
+    let event = tokio::time::timeout(std::time::Duration::from_secs(3), rx.recv())
+        .await
+        .expect("扫描任务应完成")
+        .expect("应收到扫描结果");
+    app.handle_event(event, &tx);
+
+    assert!(!app.local_scanning);
+    assert_eq!(
+        app.local_library.as_ref().map(|library| library.len()),
+        Some(2)
+    );
+    assert_eq!(app.local_tracks.len(), 2);
+    assert_eq!(
+        app.local_last_scan
+            .as_ref()
+            .map(|summary| summary.report.added),
+        Some(1)
+    );
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[tokio::test]
+async fn local_scan_refreshes_results_and_keeps_filter() {
+    let (root, index) = local_test_library("directory-filter");
+    let album = root.join("新专辑");
+    std::fs::create_dir_all(&album).expect("创建专辑目录");
+    write_test_wav(&album.join("陈奕迅 - 富士山下.wav"));
+
+    let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
+    app.local_index_path = Some(index);
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+
+    app.handle_key(KeyEvent::new(KeyCode::Char('F'), KeyModifiers::NONE), &tx);
+    app.local_query = "周杰伦".into();
+    app.apply_local_query();
+    assert_eq!(app.local_tracks.len(), 1);
+
+    app.start_local_scan(album, &tx);
+    let event = tokio::time::timeout(std::time::Duration::from_secs(3), rx.recv())
+        .await
+        .expect("扫描任务应完成")
+        .expect("应收到扫描结果");
+    app.handle_event(event, &tx);
+
+    assert_eq!(app.local_query, "周杰伦");
+    assert_eq!(
+        app.local_library.as_ref().map(|library| library.len()),
+        Some(2)
+    );
+    assert_eq!(app.local_tracks.len(), 1);
+    assert_eq!(app.local_tracks[0].title(), "晴天");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn local_scan_rejects_missing_directory_with_clear_error() {
+    let (root, index) = local_test_library("directory-missing");
+    let missing = root.join("不存在");
+    let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
+    app.local_index_path = Some(index);
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+
+    app.start_local_scan(missing, &tx);
+
+    assert!(!app.local_scanning);
+    assert!(app
+        .error
+        .as_deref()
+        .is_some_and(|error| error.contains("扫描路径不可读")));
+    let _ = std::fs::remove_dir_all(root);
+}
+
 #[test]
 fn missing_local_file_is_reported_before_queueing() {
     let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
@@ -487,8 +588,8 @@ fn playlist_browser_opens_and_closes_without_touching_song_search() {
     assert_eq!(app.playlist_browser, PlaylistBrowser::Hidden);
 }
 
-#[test]
-fn qq_playlist_reads_are_available_and_unsupported_actions_are_blocked() {
+#[tokio::test]
+async fn qq_playlist_views_and_write_actions_are_available() {
     let mut options = test_options();
     options.order = vec![PlatformId::QQ];
     let mut app = App::new(test_platforms(), AudioPlayer::new(), options);
@@ -501,11 +602,8 @@ fn qq_playlist_reads_are_available_and_unsupported_actions_are_blocked() {
     app.playlist_browser = PlaylistBrowser::Hidden;
     app.handle_key(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::NONE), &tx);
     assert_eq!(app.mode, Mode::Normal);
-    assert_eq!(app.playlist_browser, PlaylistBrowser::Hidden);
-    assert!(app
-        .error
-        .as_deref()
-        .is_some_and(|error| error.contains("QQ音乐歌单广场尚未接入")));
+    assert_eq!(app.playlist_browser, PlaylistBrowser::Square);
+    assert!(app.error.is_none());
 
     app.error = None;
     app.playlist_browser = PlaylistBrowser::Detail;
@@ -521,11 +619,17 @@ fn qq_playlist_reads_are_available_and_unsupported_actions_are_blocked() {
         tracks: Vec::new(),
     };
     app.selected_playlist = Some(detail);
+    app.handle_key(KeyEvent::new(KeyCode::Char('N'), KeyModifiers::NONE), &tx);
+    assert_eq!(app.mode, Mode::PlaylistManageInput);
+    assert!(matches!(
+        app.playlist_prompt,
+        Some(PlaylistPromptKind::Create { private: false })
+    ));
+    app.mode = Mode::Normal;
+    app.playlist_prompt = None;
     app.handle_key(KeyEvent::new(KeyCode::Char('S'), KeyModifiers::NONE), &tx);
-    assert!(app
-        .error
-        .as_deref()
-        .is_some_and(|error| error.contains("QQ音乐歌单写操作尚未接入")));
+    assert!(app.playlist_action_running);
+    assert!(app.error.is_none());
 }
 
 #[test]
@@ -546,6 +650,48 @@ fn playlist_detail_selection_and_back_are_independent() {
 
     app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), &tx);
     assert_eq!(app.playlist_browser, PlaylistBrowser::Square);
+}
+
+#[test]
+fn tab_from_playlist_detail_shows_queue_and_returns_to_tracks() {
+    let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    app.focus = Focus::Results;
+    app.playlist_browser = PlaylistBrowser::Detail;
+    app.playlist_tracks = vec![test_track(PlatformId::Netease, "ne-1")];
+    app.queue.push(test_track(PlatformId::Netease, "ne-2"));
+
+    let render = |app: &App| {
+        let backend = ratatui::backend::TestBackend::new(100, 40);
+        let mut terminal = ratatui::Terminal::new(backend).expect("创建测试终端");
+        terminal
+            .draw(|frame| super::super::ui::draw(frame, app))
+            .expect("绘制 TUI");
+        let buffer = terminal.backend().buffer();
+        let mut screen = String::new();
+        for y in 0..buffer.area.height {
+            for x in 0..buffer.area.width {
+                screen.push_str(buffer[(x, y)].symbol());
+            }
+            screen.push('\n');
+        }
+        screen
+    };
+
+    app.handle_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE), &tx);
+    assert_eq!(app.focus, Focus::Queue);
+    let screen = render(&app);
+    let compact: String = screen.chars().filter(|ch| !ch.is_whitespace()).collect();
+    assert!(compact.contains("播放队列"), "Tab 后应显示队列：\n{screen}");
+
+    app.handle_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE), &tx);
+    assert_eq!(app.focus, Focus::Results);
+    let screen = render(&app);
+    let compact: String = screen.chars().filter(|ch| !ch.is_whitespace()).collect();
+    assert!(
+        compact.contains("歌单曲目"),
+        "再次 Tab 后应回到歌单曲目：\n{screen}"
+    );
 }
 
 #[test]
@@ -1541,8 +1687,8 @@ fn catalog_detail_is_prechecked_before_switching_platform() {
     let mut app = App::new(test_platforms(), AudioPlayer::new(), options);
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     app.focus = Focus::Results;
-    let mut album = test_album("qq-album", "QQ 专辑");
-    album.source = PlatformId::QQ;
+    let mut album = test_album("kugou-album", "酷狗专辑");
+    album.source = PlatformId::Kugou;
     app.catalog_browser = CatalogBrowser::AlbumSearch;
     app.catalog_results = vec![CatalogItem::Album(album)];
     app.catalog_index = 0;
@@ -1552,7 +1698,7 @@ fn catalog_detail_is_prechecked_before_switching_platform() {
     assert!(app
         .error
         .as_deref()
-        .is_some_and(|error| error.contains("QQ音乐") && error.contains("专辑详情")));
+        .is_some_and(|error| error.contains("酷狗音乐") && error.contains("专辑详情")));
 }
 
 #[test]
@@ -1620,15 +1766,18 @@ fn login_picker_lists_platforms_then_methods() {
     app.handle_key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE), &tx);
     app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), &tx);
     match &app.login {
-        LoginState::Form { form } => {
+        LoginState::BrowserPicker {
+            platform,
+            method_id,
+            ..
+        } => {
+            assert_eq!(*platform, PlatformId::Netease);
             assert_eq!(
-                form.method_id,
+                *method_id,
                 music_adapter::netease::auth::LOGIN_METHOD_WEB_COOKIE
             );
-            assert_eq!(form.fields.len(), 1);
-            assert_eq!(form.fields[0].kind, LoginFieldKind::Path);
         }
-        _ => panic!("会话导入应打开文件路径表单"),
+        _ => panic!("会话导入应打开浏览器选择页"),
     }
 
     app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), &tx);
@@ -1672,6 +1821,39 @@ fn login_picker_lists_platforms_then_methods() {
         } => assert_eq!(*index, 2),
         _ => panic!("QQ 首选平台应把选择停在 QQ"),
     }
+}
+
+#[tokio::test]
+async fn opening_login_picker_auto_checks_status_and_r_rechecks() {
+    let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    app.status_loading = false;
+
+    app.handle_key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE), &tx);
+    assert!(app.status_loading);
+    let event = tokio::time::timeout(Duration::from_secs(1), rx.recv())
+        .await
+        .expect("打开登录弹窗后应自动检测登录态")
+        .expect("状态任务应回传事件");
+    match &event {
+        AppEvent::StatusDone(statuses) => assert_eq!(statuses.len(), app.order.len()),
+        _ => panic!("打开登录弹窗后应收到登录态检测结果"),
+    }
+    app.handle_event(event, &tx);
+    assert!(!app.status_loading);
+    assert_eq!(
+        app.statuses.get(&PlatformId::Netease),
+        Some(&PlatformStatus::LoggedOut)
+    );
+
+    app.handle_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::NONE), &tx);
+    assert!(app.status_loading);
+    let event = tokio::time::timeout(Duration::from_secs(1), rx.recv())
+        .await
+        .expect("r 应重新检测登录态")
+        .expect("状态任务应回传事件");
+    app.handle_event(event, &tx);
+    assert!(!app.status_loading);
 }
 
 #[test]
@@ -1761,7 +1943,22 @@ fn kugou_wechat_method_selects_wechat_flow() {
 }
 
 #[test]
-fn login_method_list_has_refresh_and_logout_actions() {
+fn qq_wechat_method_selects_wechat_flow() {
+    assert_eq!(
+        login_flow_for_method(
+            PlatformId::QQ,
+            music_adapter::qq::auth::LOGIN_METHOD_WECHAT_QR
+        ),
+        Some(LoginFlow::QqWechat)
+    );
+    assert_eq!(
+        login_flow_for_method(PlatformId::QQ, music_adapter::qq::auth::LOGIN_METHOD_QQ_QR),
+        Some(LoginFlow::Qq)
+    );
+}
+
+#[test]
+fn login_method_list_has_logout_action() {
     let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
     let method_count = app.login_methods_for(PlatformId::Netease).len();
     assert_eq!(
@@ -1778,24 +1975,123 @@ fn login_method_list_has_refresh_and_logout_actions() {
     };
     assert_eq!(
         app.login_picker_selected_action(),
-        Some((PlatformId::Netease, AccountAction::Refresh))
-    );
-
-    app.login = LoginState::Picker {
-        stage: LoginPickerStage::Method {
-            platform: PlatformId::Netease,
-            index: method_count + 1,
-            notice: None,
-        },
-    };
-    assert_eq!(
-        app.login_picker_selected_action(),
         Some((PlatformId::Netease, AccountAction::Logout))
     );
 }
 
 #[test]
-fn imported_cookie_opens_path_form_in_tui() {
+fn login_popup_shows_logout_without_a_method_number() {
+    let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    app.handle_key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE), &tx);
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), &tx);
+    let method_count = app.login_methods_for(PlatformId::Netease).len();
+    app.login = LoginState::Picker {
+        stage: LoginPickerStage::Method {
+            platform: PlatformId::Netease,
+            index: method_count,
+            notice: None,
+        },
+    };
+
+    let backend = ratatui::backend::TestBackend::new(100, 40);
+    let mut terminal = ratatui::Terminal::new(backend).expect("创建测试终端");
+    terminal
+        .draw(|frame| super::super::ui::draw(frame, &app))
+        .expect("绘制登录弹窗");
+    let buffer = terminal.backend().buffer();
+    let mut screen = String::new();
+    for y in 0..buffer.area.height {
+        for x in 0..buffer.area.width {
+            screen.push_str(buffer[(x, y)].symbol());
+        }
+        screen.push('\n');
+    }
+
+    let compact: String = screen.chars().filter(|ch| !ch.is_whitespace()).collect();
+    assert!(
+        compact.contains("退出登录删除本地会话文件"),
+        "弹窗未渲染退出操作：\n{screen}"
+    );
+    assert!(!compact.contains(&format!("{}.退出登录", method_count + 1)));
+}
+
+#[test]
+fn qq_login_method_popup_uses_aligned_table() {
+    let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
+    app.login = LoginState::Picker {
+        stage: LoginPickerStage::Method {
+            platform: PlatformId::QQ,
+            index: 0,
+            notice: None,
+        },
+    };
+
+    let backend = ratatui::backend::TestBackend::new(100, 40);
+    let mut terminal = ratatui::Terminal::new(backend).expect("创建测试终端");
+    terminal
+        .draw(|frame| super::super::ui::draw(frame, &app))
+        .expect("绘制登录弹窗");
+    let buffer = terminal.backend().buffer();
+    let row_text = |y: u16| {
+        (0..buffer.area.width)
+            .map(|x| buffer[(x, y)].symbol())
+            .collect::<String>()
+            .chars()
+            .filter(|ch| !ch.is_whitespace())
+            .collect::<String>()
+    };
+    let row_with = |needle: &str| {
+        (0..buffer.area.height)
+            .find(|y| row_text(*y).contains(needle))
+            .unwrap_or_else(|| panic!("未找到包含 {needle} 的行"))
+    };
+    let column_of = |y: u16, symbol: &str| {
+        (0..buffer.area.width)
+            .find(|x| buffer[(*x, y)].symbol() == symbol)
+            .unwrap_or_else(|| panic!("第 {y} 行未找到 {symbol}"))
+    };
+
+    let qq_y = row_with("手机QQ扫码授权");
+    let wechat_y = row_with("微信扫码授权");
+    let import_y = row_with("导入QQ音乐Cookie");
+    assert_eq!(
+        column_of(qq_y, "手"),
+        column_of(wechat_y, "微"),
+        "方式列未对齐"
+    );
+    assert_eq!(
+        column_of(qq_y, "二"),
+        column_of(wechat_y, "第"),
+        "类型列未对齐"
+    );
+    assert_eq!(
+        column_of(qq_y, "可"),
+        column_of(import_y, "可"),
+        "状态列未对齐"
+    );
+    assert_eq!(
+        column_of(wechat_y, "可"),
+        column_of(import_y, "可"),
+        "状态列未对齐"
+    );
+    let screen: String = (0..buffer.area.height)
+        .map(|y| {
+            (0..buffer.area.width)
+                .map(|x| buffer[(x, y)].symbol())
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let compact: String = screen.chars().filter(|ch| !ch.is_whitespace()).collect();
+    assert!(
+        compact.contains("↑/↓或j/k选择方式"),
+        "底部快捷键提示被裁掉：\n{screen}"
+    );
+}
+
+#[test]
+fn imported_cookie_opens_browser_picker_in_tui() {
     let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
     let method = music_adapter::netease::auth::login_methods()
         .into_iter()
@@ -1804,13 +2100,17 @@ fn imported_cookie_opens_path_form_in_tui() {
 
     assert!(app.open_login_form(PlatformId::Netease, method));
     match &app.login {
-        LoginState::Form { form } => {
-            assert_eq!(form.method_id, method.id);
-            assert_eq!(form.fields.len(), 1);
-            assert_eq!(form.fields[0].kind, LoginFieldKind::Path);
-            assert!(!form.fields[0].secret);
+        LoginState::BrowserPicker {
+            platform,
+            method_id,
+            index,
+            ..
+        } => {
+            assert_eq!(*platform, PlatformId::Netease);
+            assert_eq!(*method_id, method.id);
+            assert_eq!(*index, 0);
         }
-        _ => panic!("会话导入应打开文件路径表单"),
+        _ => panic!("会话导入应打开浏览器选择页"),
     }
 }
 
@@ -1910,6 +2210,10 @@ async fn qq_login_headless_smoke() {
     loop {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         match tokio::time::timeout(remaining, rx.recv()).await {
+            Ok(Some(AppEvent::LoginQr { .. })) => {
+                println!("QQ 登录：已收到可渲染二维码事件");
+                break;
+            }
             Ok(Some(AppEvent::LoginImage { .. })) => {
                 println!("QQ 登录：已收到二维码图片事件");
                 break;
@@ -1920,6 +2224,44 @@ async fn qq_login_headless_smoke() {
             }
             Ok(Some(_)) => {}
             Ok(None) | Err(_) => panic!("QQ 登录未在 30 秒内产出二维码"),
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn qq_wechat_login_headless_smoke() {
+    let platforms = Arc::new(crate::app::platforms_for(false).expect("真实平台注册"));
+    let options = TuiOptions {
+        initial_query: None,
+        quality: Quality::High320,
+        order: vec![PlatformId::Netease, PlatformId::Kugou, PlatformId::QQ],
+        only: None,
+        kugou_live: false,
+    };
+    let mut app = App::new(platforms, AudioPlayer::new(), options);
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    app.bootstrap(&tx);
+    app.start_login(LoginFlow::QqWechat, &tx);
+
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    loop {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        match tokio::time::timeout(remaining, rx.recv()).await {
+            Ok(Some(AppEvent::LoginQr { .. })) => {
+                println!("QQ 微信登录：已收到可渲染二维码事件");
+                break;
+            }
+            Ok(Some(AppEvent::LoginImage { .. })) => {
+                println!("QQ 微信登录：已收到二维码图片事件");
+                break;
+            }
+            Ok(Some(AppEvent::LoginDone { result, .. })) => {
+                println!("QQ 微信登录：任务结束 ok={}", result.is_ok());
+                break;
+            }
+            Ok(Some(_)) => {}
+            Ok(None) | Err(_) => panic!("QQ 微信登录未在 30 秒内产出二维码"),
         }
     }
 }

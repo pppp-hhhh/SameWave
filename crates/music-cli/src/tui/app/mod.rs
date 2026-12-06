@@ -115,6 +115,10 @@ pub(crate) struct App {
     pub local_query: String,
     pub local_input: String,
     pub local_index_path: Option<PathBuf>,
+    pub local_directory: Option<LocalDirectoryPicker>,
+    pub local_scanning: bool,
+    pub local_scan_root: Option<PathBuf>,
+    pub local_last_scan: Option<LocalScanSummary>,
 
     pub now_playing: Option<NowPlaying>,
     pub preparing: bool,
@@ -147,6 +151,7 @@ pub(crate) struct App {
     playlist_action_seq: u64,
     track_list_seq: u64,
     track_like_seq: u64,
+    local_scan_seq: u64,
     play_seq: u64,
     mv_play_seq: u64,
     pub(crate) mv_playing: bool,
@@ -235,6 +240,10 @@ impl App {
             local_query: String::new(),
             local_input: String::new(),
             local_index_path: music_local::default_index_path(),
+            local_directory: None,
+            local_scanning: false,
+            local_scan_root: None,
+            local_last_scan: None,
             now_playing: None,
             preparing: false,
             lyrics: LyricsState::None,
@@ -263,6 +272,7 @@ impl App {
             playlist_action_seq: 0,
             track_list_seq: 0,
             track_like_seq: 0,
+            local_scan_seq: 0,
             play_seq: 0,
             mv_play_seq: 0,
             mv_playing: false,
@@ -511,6 +521,9 @@ impl App {
             AppEvent::SessionActionDone { seq, result } => {
                 self.on_session_action_done(seq, result, tx)
             }
+            AppEvent::LocalScanDone { seq, root, result } => {
+                self.on_local_scan_done(seq, root, result)
+            }
         }
     }
 
@@ -575,6 +588,7 @@ impl App {
             || self.playlist_action_running
             || self.track_list_loading
             || self.track_like_running
+            || self.local_scanning
             || self.catalog_loading
             || self.catalog_detail_loading
             || self.mv_playing
@@ -718,7 +732,7 @@ impl App {
             KeyCode::Char('+') | KeyCode::Char('=') => self.adjust_volume(0.05),
             KeyCode::Char('-') => self.adjust_volume(-0.05),
             KeyCode::Char('r') => self.replay_current(tx),
-            KeyCode::Char('l') => self.open_login_picker(),
+            KeyCode::Char('l') => self.open_login_picker(tx),
             KeyCode::Char('s') => {
                 let shuffle = self.queue.toggle_shuffle();
                 self.log(if shuffle {

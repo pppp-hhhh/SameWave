@@ -291,6 +291,18 @@ pub(super) fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
     let hints2 = "Enter 播放/详情  n/b 切歌  [ ] 结果列  Tab 切换  l 登录  s/R 循环  +/- 音量  ? 帮助  q 退出";
     let status = if let Some(error) = app.error.as_deref() {
         Line::from(Span::styled(format!("! {error}"), Style::default().fg(BAD)))
+    } else if app.local_scanning {
+        Line::from(Span::styled(
+            format!(
+                "{} 正在扫描本地文件夹 {}…",
+                spinner(app.tick_count),
+                app.local_scan_root
+                    .as_deref()
+                    .map(|path| path.display().to_string())
+                    .unwrap_or_default()
+            ),
+            Style::default().fg(ACCENT),
+        ))
     } else if app.search_loading {
         Line::from(Span::styled(
             format!("{} 搜索中…", spinner(app.tick_count)),
@@ -426,10 +438,12 @@ pub(super) fn draw_help(frame: &mut Frame, area: Rect, app: &App) {
         help_item("Enter / a", "播放 / 加入播放队列"),
         help_item("Esc", "关闭账号曲目浏览"),
         help_line("本地音乐"),
-        help_item("F / / / u", "打开本地库 / 过滤 / 重新读取索引"),
+        help_item("F / o", "打开本地库 / 选择并扫描音乐文件夹"),
+        help_item("/ / u", "按标题、歌手、专辑或路径过滤 / 重新读取索引"),
+        help_item("Enter / a / Esc", "直接读盘播放 / 加入队列 / 关闭"),
         help_item(
-            "Enter / a / Esc",
-            "直接读盘播放 / 加入队列 / 关闭；扫描用 music local scan",
+            "目录选择",
+            "Enter 进入 · Space 扫描选中 · s 扫描当前 · h 上一级",
         ),
         help_line("歌单浏览"),
         help_item("平台", &playlist_hint),
@@ -460,7 +474,7 @@ pub(super) fn draw_help(frame: &mut Frame, area: Rect, app: &App) {
         help_item("l", "统一登录入口：选择网易云 / 酷狗 / QQ"),
         help_item(
             "登录方式列表",
-            "入口末尾可刷新登录态或退出登录；导入方式需填写会话文件路径",
+            "打开入口会自动检测登录态；账号操作可退出登录，浏览器导入会先选择来源",
         ),
         help_item("r / Esc", "扫码弹窗内重新获取 / 取消"),
         help_line("歌词与退出"),

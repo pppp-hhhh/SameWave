@@ -4,11 +4,12 @@
 //! - sources    : 各平台登录状态
 //! - account    : 个人账号资料、会员与歌单统计
 //! - categories : 各平台官方搜索分类对照表
-//! - playlist   : 各平台歌单读取；网易云与酷狗支持管理，QQ 只读
+//! - playlist   : 各平台歌单读取、管理、红心与收藏
 //! - search     : 按官方分类并发搜索（song/album/artist/playlist/mv/lyric）
 //! - album      : 专辑详情、曲目与发行信息（可选平台）
 //! - artist     : 歌手详情、热门歌曲与专辑（可选平台）
 //! - song       : 单曲详情、歌词、评论与相似歌曲（可选平台）
+//! - comment    : QQ 歌曲评论的发表、删除与点赞
 //! - mv         : MV 详情、清晰度与播放直链
 //! - recommend  : 每日推荐、私人 FM、推荐歌单与场景音乐
 //! - radio      : 电台与长音频
@@ -18,6 +19,7 @@
 //! - tui        : 交互式终端播放器（搜索 / 队列 / 歌词 / 播放控制）
 
 mod app;
+mod browser_cookie;
 mod qr;
 mod render;
 mod session;
@@ -107,26 +109,61 @@ enum Command {
         /// 从 stdin 读取登录密码（适合脚本；不会写入命令行历史）
         #[arg(
             long,
-            conflicts_with_all = ["input_file", "input_stdin", "clear_session", "list_methods"]
+            conflicts_with_all = [
+                "input_file",
+                "input_stdin",
+                "browser",
+                "profile",
+                "clear_session",
+                "list_methods"
+            ]
         )]
         password_stdin: bool,
 
-        /// 从文件读取 Cookie 导出或酷狗会话 JSON（别名 --cookie-file）
+        /// 兼容脚本：从文件读取 Cookie 导出或酷狗会话 JSON（别名 --cookie-file）
         #[arg(
             long,
             visible_alias = "cookie-file",
             value_name = "PATH",
-            conflicts_with_all = ["input_stdin", "clear_session", "list_methods"]
+            conflicts_with_all = [
+                "input_stdin",
+                "browser",
+                "profile",
+                "clear_session",
+                "list_methods"
+            ]
         )]
         input_file: Option<PathBuf>,
 
-        /// 从 stdin 读取 Cookie（别名 --cookie）
+        /// 兼容脚本：从 stdin 读取 Cookie（别名 --cookie）
         #[arg(
             long,
             visible_alias = "cookie",
-            conflicts_with_all = ["input_file", "clear_session", "list_methods"]
+            conflicts_with_all = [
+                "input_file",
+                "browser",
+                "profile",
+                "clear_session",
+                "list_methods"
+            ]
         )]
         input_stdin: bool,
+
+        /// 从本机浏览器导入 Cookie: chrome|chromium|brave|arc|dia|edge|firefox|safari
+        #[arg(
+            long,
+            value_name = "BROWSER",
+            conflicts_with_all = ["clear_session", "list_methods"]
+        )]
+        browser: Option<String>,
+
+        /// 浏览器 profile 目录名或显示名；省略时自动检测并在终端选择
+        #[arg(
+            long,
+            value_name = "PROFILE",
+            conflicts_with_all = ["clear_session", "list_methods"]
+        )]
+        profile: Option<String>,
 
         /// 删除该平台已保存的本地会话（别名 --logout）
         #[arg(
@@ -164,7 +201,7 @@ enum Command {
         all: bool,
     },
 
-    /// 刷新或复核本地登录态（酷狗会真实刷新 token）
+    /// 刷新或复核本地登录态（酷狗/QQ 会真实刷新票据）
     Refresh {
         /// 平台: netease | qq | kugou
         #[arg(default_value = "netease")]
@@ -185,12 +222,45 @@ enum Command {
 
     /// 歌单：查看、列表、创建、编辑、增删曲目与收藏
     Playlist {
-        /// 平台: netease（默认）| kugou（读写）| qq（只读）
+        /// 平台: netease（默认）| kugou（读写）| qq（读写）
         #[arg(short = 'p', long, global = true, default_value = "netease")]
         platform: String,
 
         #[command(subcommand)]
         action: PlaylistCommand,
+    },
+
+    /// 歌单迁移：默认只 dry-run，确认后加 --execute 才写入目标平台
+    Migrate {
+        /// 源平台: netease | kugou | qq
+        source_platform: String,
+
+        /// 源歌单 ID
+        source_playlist_id: String,
+
+        /// 目标平台: netease | kugou | qq
+        #[arg(long, default_value = "qq")]
+        to: String,
+
+        /// 目标歌单名；不填使用「源歌单名（迁移）」
+        #[arg(long)]
+        name: Option<String>,
+
+        /// 真正创建歌单并写曲目；不加时只输出匹配报告
+        #[arg(long)]
+        execute: bool,
+
+        /// 目标歌单设为私密
+        #[arg(long)]
+        private: bool,
+
+        /// 每首源曲目在目标平台的搜索条数
+        #[arg(long, default_value_t = 5)]
+        search_limit: usize,
+
+        /// 加歌接口的批大小
+        #[arg(long, default_value_t = 50)]
+        batch_size: usize,
     },
 
     /// 按官方分类搜索
@@ -295,6 +365,12 @@ enum Command {
         /// 显示相似歌曲；可指定条数
         #[arg(long)]
         similar: Option<usize>,
+    },
+
+    /// QQ 歌曲评论的发表、删除与点赞
+    Comment {
+        #[command(subcommand)]
+        action: CommentCommand,
     },
 
     /// MV 详情、清晰度与播放直链
@@ -584,6 +660,49 @@ pub(crate) enum RecommendCommand {
 }
 
 #[derive(Subcommand, Debug)]
+pub(crate) enum CommentCommand {
+    /// 搜索歌曲并发表评论（必须已登录）
+    Post {
+        /// 关键词（默认取搜索结果第一首）
+        keyword: String,
+
+        /// 评论正文（最多 300 字）
+        #[arg(long)]
+        content: String,
+
+        /// 选择搜索结果中的第 N 首（从 1 开始）
+        #[arg(long, default_value_t = 1)]
+        pick: usize,
+
+        /// 平台；评论写操作目前仅支持 QQ
+        #[arg(short = 'p', long, default_value = "qq")]
+        platform: String,
+    },
+
+    /// 删除自己的评论
+    Delete {
+        comment_id: String,
+
+        /// 平台；评论写操作目前仅支持 QQ
+        #[arg(short = 'p', long, default_value = "qq")]
+        platform: String,
+    },
+
+    /// 点赞评论
+    Like {
+        comment_id: String,
+
+        /// 取消赞
+        #[arg(long)]
+        undo: bool,
+
+        /// 平台；评论写操作目前仅支持 QQ
+        #[arg(short = 'p', long, default_value = "qq")]
+        platform: String,
+    },
+}
+
+#[derive(Subcommand, Debug)]
 pub(crate) enum RadioCommand {
     /// 电台列表
     List {
@@ -600,6 +719,13 @@ pub(crate) enum RadioCommand {
 
     /// 长音频（有声书 / 播客）专辑列表
     LongAudio {
+        #[arg(short, long, default_value_t = 20)]
+        limit: usize,
+    },
+
+    /// 长音频 / 播客节目列表（QQ 的长音频 ID 即专辑 ID）
+    LongAudioTracks {
+        id: String,
         #[arg(short, long, default_value_t = 20)]
         limit: usize,
     },
@@ -697,6 +823,8 @@ async fn main() -> Result<()> {
             reset_kugou_salt,
             input_file,
             input_stdin,
+            browser,
+            profile,
             clear_session,
             list_methods,
             send_code,
@@ -714,6 +842,8 @@ async fn main() -> Result<()> {
                     reset_kugou_salt,
                     input_file,
                     input_stdin,
+                    browser,
+                    profile,
                     clear_session,
                     list_methods,
                     send_code,
@@ -727,6 +857,29 @@ async fn main() -> Result<()> {
         Command::KugouSalt { action } => app::cmd_kugou_salt(action).await,
         Command::KugouDevice { action } => app::cmd_kugou_device(action).await,
         Command::Playlist { platform, action } => app::cmd_playlist(&platform, action).await,
+        Command::Migrate {
+            source_platform,
+            source_playlist_id,
+            to,
+            name,
+            execute,
+            private,
+            search_limit,
+            batch_size,
+        } => {
+            app::cmd_migrate(
+                &source_platform,
+                &source_playlist_id,
+                &to,
+                name.as_deref(),
+                execute,
+                private,
+                search_limit,
+                batch_size,
+                kugou_live,
+            )
+            .await
+        }
         Command::Search {
             keyword,
             category,
@@ -794,6 +947,7 @@ async fn main() -> Result<()> {
             )
             .await
         }
+        Command::Comment { action } => app::cmd_comment(action).await,
         Command::Mv {
             keyword,
             pick,
@@ -922,6 +1076,32 @@ mod tests {
             }
             _ => panic!("应解析为手机号登录"),
         }
+
+        let login = Cli::try_parse_from([
+            "music",
+            "login",
+            "qq",
+            "--method",
+            "web-cookie",
+            "--browser",
+            "chrome",
+            "--profile",
+            "Default",
+        ])
+        .expect("浏览器导入参数应可解析");
+        match login.command {
+            Command::Login {
+                method,
+                browser,
+                profile,
+                ..
+            } => {
+                assert_eq!(method.as_deref(), Some("web-cookie"));
+                assert_eq!(browser.as_deref(), Some("chrome"));
+                assert_eq!(profile.as_deref(), Some("Default"));
+            }
+            _ => panic!("应解析为浏览器 Cookie 导入"),
+        }
     }
 
     #[test]
@@ -1032,6 +1212,91 @@ mod tests {
                 assert_eq!(platform, "qq");
             }
             _ => panic!("应解析为 suggest --hot"),
+        }
+    }
+
+    #[test]
+    fn parses_comment_long_audio_tracks_and_migrate() {
+        let comment = Cli::try_parse_from([
+            "music",
+            "comment",
+            "post",
+            "晴天",
+            "--content",
+            "好听",
+            "--pick",
+            "2",
+        ])
+        .expect("comment post 应可解析");
+        match comment.command {
+            Command::Comment {
+                action:
+                    CommentCommand::Post {
+                        keyword,
+                        content,
+                        pick,
+                        platform,
+                    },
+            } => {
+                assert_eq!(keyword, "晴天");
+                assert_eq!(content, "好听");
+                assert_eq!(pick, 2);
+                assert_eq!(platform, "qq");
+            }
+            _ => panic!("应解析为 comment post"),
+        }
+
+        let tracks = Cli::try_parse_from([
+            "music",
+            "radio",
+            "long-audio-tracks",
+            "17314215",
+            "-p",
+            "qq",
+            "-l",
+            "3",
+        ])
+        .expect("long-audio-tracks 应可解析");
+        match tracks.command {
+            Command::Radio {
+                platform,
+                action: RadioCommand::LongAudioTracks { id, limit },
+            } => {
+                assert_eq!(platform, "qq");
+                assert_eq!(id, "17314215");
+                assert_eq!(limit, 3);
+            }
+            _ => panic!("应解析为 long-audio-tracks"),
+        }
+
+        let migrate = Cli::try_parse_from([
+            "music",
+            "migrate",
+            "netease",
+            "3778678",
+            "--to",
+            "qq",
+            "--name",
+            "迁移测试",
+            "--execute",
+        ])
+        .expect("migrate 应可解析");
+        match migrate.command {
+            Command::Migrate {
+                source_platform,
+                source_playlist_id,
+                to,
+                name,
+                execute,
+                ..
+            } => {
+                assert_eq!(source_platform, "netease");
+                assert_eq!(source_playlist_id, "3778678");
+                assert_eq!(to, "qq");
+                assert_eq!(name.as_deref(), Some("迁移测试"));
+                assert!(execute);
+            }
+            _ => panic!("应解析为 migrate"),
         }
     }
 

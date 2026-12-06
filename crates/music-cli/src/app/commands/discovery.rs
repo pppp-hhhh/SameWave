@@ -83,11 +83,11 @@ pub async fn cmd_recommend(platform: &str, action: RecommendCommand) -> Result<(
 
 /// 音乐电台列表与曲目。
 pub async fn cmd_radio(platform: &str, action: RadioCommand) -> Result<()> {
-    let id = parse_platform(platform)?;
+    let platform_id = parse_platform(platform)?;
     let platforms = platforms_for(false)?;
     let platform = platforms
-        .get(&id)
-        .ok_or_else(|| anyhow!("{} 未注册适配器", id.display_name()))?;
+        .get(&platform_id)
+        .ok_or_else(|| anyhow!("{} 未注册适配器", platform_id.display_name()))?;
 
     match action {
         RadioCommand::List { limit } => {
@@ -117,22 +117,58 @@ pub async fn cmd_radio(platform: &str, action: RadioCommand) -> Result<()> {
             println!();
         }
         RadioCommand::LongAudio { limit } => {
-            if id != PlatformId::Kugou {
-                return Err(anyhow!("长音频目前仅支持酷狗（-p kugou）"));
-            }
-            let kugou = music_adapter::kugou::live::KugouLivePlatform::from_env()
-                .map_err(|error| anyhow!("酷狗初始化失败: {error}"))?;
-            let playlists = kugou
-                .long_audio_playlists(limit)
-                .await
-                .map_err(|error| anyhow!("读取长音频列表失败: {error}"))?;
-            render::header("酷狗长音频");
-            if playlists.is_empty() {
-                render::note("（没有可显示的长音频）");
-            } else {
-                render_playlists(&playlists, 0);
+            match platform_id {
+                PlatformId::Kugou => {
+                    let kugou = music_adapter::kugou::live::KugouLivePlatform::from_env()
+                        .map_err(|error| anyhow!("酷狗初始化失败: {error}"))?;
+                    let playlists = kugou
+                        .long_audio_playlists(limit)
+                        .await
+                        .map_err(|error| anyhow!("读取长音频列表失败: {error}"))?;
+                    render::header("酷狗长音频");
+                    if playlists.is_empty() {
+                        render::note("（没有可显示的长音频）");
+                    } else {
+                        render_playlists(&playlists, 0);
+                    }
+                }
+                PlatformId::QQ => {
+                    let podcasts = platform
+                        .podcasts(limit)
+                        .await
+                        .map_err(|error| anyhow!("读取 QQ 长音频列表失败: {error}"))?;
+                    render::header("QQ 长音频 / 播客");
+                    if podcasts.is_empty() {
+                        render::note("（没有可显示的长音频）");
+                    } else {
+                        render_radios(&podcasts);
+                    }
+                }
+                other => {
+                    return Err(anyhow!(
+                        "长音频目前支持酷狗与 QQ，不支持 {}",
+                        other.display_name()
+                    ))
+                }
             }
             println!();
+        }
+        RadioCommand::LongAudioTracks { id, limit } => {
+            if platform_id == PlatformId::QQ {
+                let tracks = platform
+                    .podcast_tracks(&id, limit)
+                    .await
+                    .map_err(|error| anyhow!("读取 QQ 长音频 {id} 节目失败: {error}"))?;
+                render::header(&format!("QQ 长音频节目: {id}"));
+                if tracks.is_empty() {
+                    render::note("（没有可显示的节目）");
+                } else {
+                    render_tracks(&tracks, 0);
+                }
+                println!();
+            } else {
+                return Err(anyhow!("长音频节目目前仅支持 QQ（-p qq）"));
+            }
         }
     }
     Ok(())

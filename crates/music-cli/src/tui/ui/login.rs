@@ -9,8 +9,9 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
         } => 10,
         LoginState::Picker {
             stage: LoginPickerStage::Method { platform, .. },
-        } => (app.login_row_count(*platform) as u16).saturating_add(7),
+        } => (app.login_row_count(*platform) as u16).saturating_add(9),
         LoginState::Form { form } => (form.fields.len() as u16).saturating_add(9),
+        LoginState::BrowserPicker { sources, .. } => (sources.len() as u16).saturating_add(10),
         _ => 0,
     };
     let (qr_len, qr_width, can_show_qr) = match &app.login {
@@ -61,12 +62,19 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
             stage: LoginPickerStage::Method { platform, .. },
         } => format!(" 登录 · {} · 选择方式 ", platform.display_name()),
         LoginState::Form { form } => format!(" 登录 · {} ", form.title),
+        LoginState::BrowserPicker { platform, .. } => {
+            format!(" 登录 · {} · 选择浏览器 ", platform.display_name())
+        }
         LoginState::AccountAction {
             platform, action, ..
         } => format!(" 账号 · {} · {} ", platform.display_name(), action.label()),
         _ => format!(" {}扫码登录 · Esc 关闭 ", app.login_flow.title()),
     };
-    let block = Block::default()
+    let is_picker = matches!(
+        app.login,
+        LoginState::Picker { .. } | LoginState::BrowserPicker { .. }
+    );
+    let mut block = Block::default()
         .borders(Borders::ALL)
         .border_style(Style::default().fg(ACCENT).bg(Color::White))
         .style(Style::default().bg(Color::White))
@@ -77,6 +85,9 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
                 .bg(Color::White)
                 .add_modifier(Modifier::BOLD),
         ));
+    if is_picker {
+        block = block.padding(Padding::horizontal(2));
+    }
 
     let lines = match &app.login {
         LoginState::Hidden => return,
@@ -90,7 +101,8 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
                     Style::default()
                         .fg(Color::Black)
                         .add_modifier(Modifier::BOLD),
-                )),
+                ))
+                .alignment(Alignment::Center),
             ];
             for (position, flow) in LoginFlow::ALL.iter().enumerate() {
                 let selected = position == *index;
@@ -107,10 +119,18 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
                     style,
                 )));
             }
-            lines.push(Line::from(Span::styled(
-                "↑/↓ 或 j/k 选择平台 · Enter 查看登录方式 · 1/2/3 直达 · Esc 关闭",
-                Style::default().fg(Color::DarkGray),
-            )));
+            lines.push(Line::from(""));
+            lines.push(login_account_line(
+                app,
+                LoginFlow::choice_at(*index).platform(),
+            ));
+            lines.push(
+                Line::from(Span::styled(
+                    "↑/↓ 或 j/k 选择平台 · r 重新检测 · Enter 查看登录方式 · 1/2/3 直达 · Esc 关闭",
+                    Style::default().fg(Color::DarkGray),
+                ))
+                .alignment(Alignment::Center),
+            );
             lines
         }
         LoginState::Picker {
@@ -122,56 +142,79 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
                 },
         } => {
             let methods = app.login_methods_for(*platform);
-            let mut lines = vec![
-                Line::from(""),
-                Line::from(Span::styled(
-                    format!("{} 的可用登录方式", platform.display_name()),
-                    Style::default()
-                        .fg(Color::Black)
-                        .add_modifier(Modifier::BOLD),
-                )),
-            ];
+            let mut lines = vec![Line::from(""), login_account_line(app, *platform)];
             if methods.is_empty() {
                 lines.push(Line::from(Span::styled(
                     "该平台尚未声明登录方式",
                     Style::default().fg(Color::Black),
                 )));
-            }
-            for (position, method) in methods.iter().enumerate() {
-                let selected = position == *index;
-                let marker = if selected { "▶ " } else { "  " };
-                let status = match method.status {
-                    LoginMethodStatus::Available => "可用",
-                    LoginMethodStatus::Planned => "规划中",
-                    LoginMethodStatus::Unavailable => "不可用",
-                };
-                let kind = match method.kind {
-                    LoginMethodKind::QrCodePage | LoginMethodKind::QrCodeImage => "二维码",
-                    LoginMethodKind::ImportedCookie => "导入",
-                    LoginMethodKind::MobilePassword => "手机密码",
-                    LoginMethodKind::MobileCaptcha => "手机验证码",
-                    LoginMethodKind::EmailPassword => "邮箱密码",
-                    LoginMethodKind::ExternalOAuth => "第三方授权",
-                };
-                let style = if selected {
-                    Style::default()
-                        .fg(Color::Black)
-                        .add_modifier(Modifier::BOLD)
-                } else if method.is_available() {
-                    Style::default().fg(Color::Black)
-                } else {
-                    Style::default().fg(Color::DarkGray)
-                };
+            } else {
+                let label_width = methods
+                    .iter()
+                    .map(|method| Span::raw(method.label).width())
+                    .max()
+                    .unwrap_or(0)
+                    .max(Span::raw("登录方式").width());
+                let kind_width = methods
+                    .iter()
+                    .map(|method| Span::raw(login_kind_short(method.kind)).width())
+                    .max()
+                    .unwrap_or(0)
+                    .max(Span::raw("类型").width());
                 lines.push(Line::from(Span::styled(
                     format!(
-                        "{marker}{}. {} · {kind} · {status}",
-                        position + 1,
-                        method.label
+                        "     {}  {}  状态",
+                        pad_cell("登录方式", label_width),
+                        pad_cell("类型", kind_width)
                     ),
-                    style,
+                    Style::default()
+                        .fg(Color::DarkGray)
+                        .add_modifier(Modifier::BOLD),
                 )));
+                for (position, method) in methods.iter().enumerate() {
+                    let selected = position == *index;
+                    let marker = if selected { "▶ " } else { "  " };
+                    let style = if selected {
+                        Style::default()
+                            .fg(Color::Black)
+                            .add_modifier(Modifier::BOLD)
+                    } else if method.is_available() {
+                        Style::default().fg(Color::Black)
+                    } else {
+                        Style::default().fg(Color::DarkGray)
+                    };
+                    let status_style = match method.status {
+                        LoginMethodStatus::Available => Style::default().fg(Color::Green),
+                        LoginMethodStatus::Planned => Style::default().fg(Color::DarkGray),
+                        LoginMethodStatus::Unavailable => Style::default().fg(Color::Red),
+                    };
+                    lines.push(Line::from(vec![
+                        Span::styled(
+                            format!(
+                                "{marker}{}. {}  {}  ",
+                                position + 1,
+                                pad_cell(method.label, label_width),
+                                pad_cell(login_kind_short(method.kind), kind_width)
+                            ),
+                            style,
+                        ),
+                        Span::styled(method.status.label(), status_style),
+                    ]));
+                }
             }
+            lines.push(Line::from(""));
+            lines.push(Line::from(Span::styled(
+                "账号操作",
+                Style::default()
+                    .fg(Color::DarkGray)
+                    .add_modifier(Modifier::BOLD),
+            )));
             let actions_start = methods.len();
+            let action_label_width = AccountAction::ALL
+                .iter()
+                .map(|action| Span::raw(action.label()).width())
+                .max()
+                .unwrap_or(0);
             for (offset, action) in AccountAction::ALL.iter().enumerate() {
                 let selected = actions_start + offset == *index;
                 let marker = if selected { "▶ " } else { "  " };
@@ -184,9 +227,8 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
                 };
                 lines.push(Line::from(Span::styled(
                     format!(
-                        "{marker}{}. {} · {}",
-                        actions_start + offset + 1,
-                        action.label(),
+                        "{marker}{}  {}",
+                        pad_cell(action.label(), action_label_width),
                         action.note()
                     ),
                     style,
@@ -200,10 +242,13 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
             } else {
                 lines.push(Line::from(""));
             }
-            lines.push(Line::from(Span::styled(
-                "↑/↓ 或 j/k 选择方式 · Enter 使用 · Esc 返回平台 · q 退出",
-                Style::default().fg(Color::DarkGray),
-            )));
+            lines.push(
+                Line::from(Span::styled(
+                    "↑/↓ 或 j/k 选择方式 · Enter 使用 · r 重新检测 · Esc 返回平台 · q 退出",
+                    Style::default().fg(Color::DarkGray),
+                ))
+                .alignment(Alignment::Center),
+            );
             lines
         }
         LoginState::Form { form } => {
@@ -265,6 +310,71 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
                 hint,
                 Style::default().fg(Color::DarkGray),
             )));
+            lines
+        }
+        LoginState::BrowserPicker {
+            platform,
+            sources,
+            index,
+            notice,
+            ..
+        } => {
+            let mut lines = vec![
+                Line::from(""),
+                Line::from(Span::styled(
+                    format!("检测到本机浏览器 Cookie · {}", platform.display_name()),
+                    Style::default()
+                        .fg(Color::Black)
+                        .add_modifier(Modifier::BOLD),
+                ))
+                .alignment(Alignment::Center),
+                Line::from(Span::styled(
+                    "只读取已登录站点的 Cookie；不会显示或写入日志",
+                    Style::default().fg(Color::DarkGray),
+                ))
+                .alignment(Alignment::Center),
+                Line::from(""),
+            ];
+            if sources.is_empty() {
+                lines.push(Line::from(Span::styled(
+                    "未发现可读取的浏览器 Cookie",
+                    Style::default().fg(Color::Red),
+                )));
+                lines.push(Line::from(Span::styled(
+                    "请先在 Chrome / Firefox / Safari 等浏览器登录该网站，再按 r 重新识别",
+                    Style::default().fg(Color::DarkGray),
+                )));
+            } else {
+                for (position, source) in sources.iter().enumerate() {
+                    let selected = position == *index;
+                    let marker = if selected { "▶ " } else { "  " };
+                    lines.push(Line::from(Span::styled(
+                        format!("{marker}{}. {}", position + 1, source.display_name()),
+                        if selected {
+                            Style::default()
+                                .fg(Color::Black)
+                                .add_modifier(Modifier::BOLD)
+                        } else {
+                            Style::default().fg(Color::Black)
+                        },
+                    )));
+                }
+            }
+            if let Some(notice) = notice {
+                lines.push(Line::from(Span::styled(
+                    notice.clone(),
+                    Style::default().fg(Color::Red),
+                )));
+            } else {
+                lines.push(Line::from(""));
+            }
+            lines.push(
+                Line::from(Span::styled(
+                    "↑/↓ 或 j/k 选择 · Enter 导入 · r 重新识别 · Esc 返回 · q 退出",
+                    Style::default().fg(Color::DarkGray),
+                ))
+                .alignment(Alignment::Center),
+            );
             lines
         }
         LoginState::AccountAction {
@@ -433,8 +543,61 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
         Paragraph::new(Text::from(lines))
             .block(block)
             .style(Style::default().bg(Color::White))
-            .alignment(Alignment::Center)
+            .alignment(if is_picker {
+                Alignment::Left
+            } else {
+                Alignment::Center
+            })
             .wrap(Wrap { trim: false }),
         modal,
     );
+}
+
+fn login_kind_short(kind: music_core::LoginMethodKind) -> &'static str {
+    match kind {
+        music_core::LoginMethodKind::QrCodePage | music_core::LoginMethodKind::QrCodeImage => {
+            "二维码"
+        }
+        music_core::LoginMethodKind::ImportedCookie => "Cookie 导入",
+        music_core::LoginMethodKind::MobilePassword => "手机密码",
+        music_core::LoginMethodKind::MobileCaptcha => "短信验证码",
+        music_core::LoginMethodKind::EmailPassword => "邮箱密码",
+        music_core::LoginMethodKind::ExternalOAuth => "第三方授权",
+    }
+}
+
+fn pad_cell(text: &str, width: usize) -> String {
+    let text_width = Span::raw(text).width();
+    format!("{text}{}", " ".repeat(width.saturating_sub(text_width)))
+}
+
+fn login_account_line(app: &App, platform: PlatformId) -> Line<'static> {
+    let label = Span::styled("当前账号：", Style::default().fg(Color::DarkGray));
+    if app.status_loading {
+        return Line::from(vec![
+            label,
+            Span::styled("正在检测登录态…", Style::default().fg(Color::DarkGray)),
+        ]);
+    }
+    if let Some(status) = app.statuses.get(&platform) {
+        let (text, color) = match status {
+            PlatformStatus::LoggedIn { account, vip } => {
+                let vip = if *vip { " · VIP" } else { "" };
+                (format!("已登录 {account}{vip}"), Color::Green)
+            }
+            PlatformStatus::LoggedOut => ("未登录".into(), Color::Yellow),
+            PlatformStatus::Expired => ("登录已过期".into(), Color::Red),
+        };
+        return Line::from(vec![label, Span::styled(text, Style::default().fg(color))]);
+    }
+    if app.status_errors.contains_key(&platform) {
+        return Line::from(vec![
+            label,
+            Span::styled("登录态检测失败", Style::default().fg(Color::Red)),
+        ]);
+    }
+    Line::from(vec![
+        label,
+        Span::styled("登录态未知", Style::default().fg(Color::DarkGray)),
+    ])
 }

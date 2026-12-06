@@ -13,6 +13,7 @@ pub(crate) struct SessionReport {
 }
 
 impl SessionReport {
+    #[cfg(test)]
     pub(crate) fn message(&self) -> String {
         if self.lines.is_empty() {
             self.title.clone()

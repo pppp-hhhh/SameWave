@@ -20,12 +20,14 @@ use super::app::{
     AccountAction, App, CatalogBrowser, CatalogSection, Focus, LocalBrowser, LoginFieldKind,
     LoginFlow, LoginPickerStage, LoginState, LyricsState, Mode, PlaylistBrowser, TrackBrowser,
 };
-use music_core::{LoginMethodKind, LoginMethodStatus, PlatformId, PlatformStatus};
+use music_core::{LoginMethodStatus, PlatformId, PlatformStatus};
 use music_player::play::PlaybackState;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span, Text};
-use ratatui::widgets::{Block, Borders, Clear, Gauge, List, ListItem, ListState, Paragraph, Wrap};
+use ratatui::widgets::{
+    Block, Borders, Clear, Gauge, List, ListItem, ListState, Padding, Paragraph, Wrap,
+};
 use ratatui::Frame;
 use std::time::Duration;
 
@@ -56,6 +58,9 @@ pub(crate) fn draw(frame: &mut Frame, app: &App) {
     draw_progress(frame, chunks[2], app);
     draw_footer(frame, chunks[3], app);
 
+    if app.local_browser == LocalBrowser::DirectoryPicker {
+        draw_local_directory_picker(frame, area, app);
+    }
     if app.show_help {
         draw_help(frame, area, app);
     }
@@ -118,6 +123,10 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
     frame.render_widget(Paragraph::new(Line::from(spans)).block(block), area);
 }
 fn draw_left(frame: &mut Frame, area: Rect, app: &App) {
+    if app.focus == Focus::Queue {
+        draw_queue(frame, area, app);
+        return;
+    }
     if app.track_browser != TrackBrowser::Hidden {
         draw_track_left(frame, area, app);
         return;
@@ -133,12 +142,8 @@ fn draw_left(frame: &mut Frame, area: Rect, app: &App) {
         draw_playlist_left(frame, area, app);
         return;
     }
-    if app.local_browser != LocalBrowser::Hidden && app.focus == Focus::Results {
+    if app.local_browser != LocalBrowser::Hidden {
         draw_local_left(frame, area, app);
-        return;
-    }
-    if app.focus == Focus::Queue {
-        draw_queue(frame, area, app);
         return;
     }
     let chunks = Layout::vertical([Constraint::Length(3), Constraint::Min(3)]).split(area);

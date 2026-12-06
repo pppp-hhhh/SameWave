@@ -26,6 +26,24 @@ pub(super) fn status_lines(text: &str) -> Vec<Line<'static>> {
     ]
 }
 
+/// 在两行曲目条目之间插入一条空白行；空白行作为独立列表项，不参与选中高亮。
+pub(super) fn spaced_list_items(items: Vec<ListItem<'static>>) -> Vec<ListItem<'static>> {
+    let len = items.len();
+    let mut spaced = Vec::with_capacity(len.saturating_mul(2).saturating_sub(1));
+    for (index, item) in items.into_iter().enumerate() {
+        spaced.push(item);
+        if index + 1 < len {
+            spaced.push(ListItem::new(Line::from("")));
+        }
+    }
+    spaced
+}
+
+/// 把曲目下标映射到带空白间隔的列表项下标。
+pub(super) const fn spaced_list_index(index: usize) -> usize {
+    index.saturating_mul(2)
+}
+
 pub(super) fn help_line(text: &str) -> Line<'static> {
     Line::from(Span::styled(
         text.to_string(),

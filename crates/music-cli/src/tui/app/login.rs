@@ -1,6 +1,8 @@
 //! 三平台登录、账号操作与会话导入。
 
 use super::*;
+use crate::browser_cookie::BrowserCookieSource;
+use music_core::LoginMethodKind;
 
 impl App {
     pub(super) fn start_login(&mut self, flow: LoginFlow, tx: &UnboundedSender<AppEvent>) {
@@ -31,7 +33,8 @@ impl App {
         self.login_task = Some(handle);
     }
 
-    pub(super) fn open_login_picker(&mut self) {
+    pub(super) fn open_login_picker(&mut self, tx: &UnboundedSender<AppEvent>) {
+        self.refresh_login_status(tx);
         let flow = LoginFlow::for_platform(self.playlist_platform);
         self.login_flow = flow;
         self.login = LoginState::Picker {
@@ -41,6 +44,16 @@ impl App {
         };
         self.error = None;
         self.log("选择登录平台：1 网易云 / 2 酷狗 / 3 QQ");
+    }
+
+    pub(super) fn refresh_login_status(&mut self, tx: &UnboundedSender<AppEvent>) {
+        if self.status_loading {
+            return;
+        }
+        self.statuses.clear();
+        self.status_errors.clear();
+        self.status_loading = true;
+        self.spawn_status(tx);
     }
 
     pub(super) fn move_login_picker(&mut self, delta: isize) {
@@ -198,6 +211,10 @@ impl App {
     }
 
     pub(super) fn open_login_form(&mut self, platform: PlatformId, method: LoginMethod) -> bool {
+        if method.kind == LoginMethodKind::ImportedCookie && platform != PlatformId::Kugou {
+            self.open_browser_picker(platform, method);
+            return true;
+        }
         let Some(form) = LoginForm::for_method(platform, method) else {
             return false;
         };
@@ -207,6 +224,102 @@ impl App {
         self.login = LoginState::Form { form };
         self.error = None;
         true
+    }
+
+    pub(super) fn open_browser_picker(&mut self, platform: PlatformId, method: LoginMethod) {
+        let sources = crate::browser_cookie::detect_sources();
+        self.abort_login();
+        self.login_flow = LoginFlow::for_platform(platform);
+        self.error = None;
+        self.log(format!(
+            "{}：识别到 {} 个浏览器 Cookie 来源",
+            platform.display_name(),
+            sources.len()
+        ));
+        self.login = LoginState::BrowserPicker {
+            platform,
+            method_id: method.id,
+            sources,
+            index: 0,
+            notice: None,
+        };
+    }
+
+    pub(super) fn move_browser_picker(&mut self, delta: isize) {
+        let LoginState::BrowserPicker { sources, index, .. } = &mut self.login else {
+            return;
+        };
+        if sources.is_empty() {
+            return;
+        }
+        let len = sources.len() as isize;
+        *index = (*index as isize + delta).rem_euclid(len) as usize;
+    }
+
+    pub(super) fn refresh_browser_picker(&mut self) {
+        let LoginState::BrowserPicker {
+            sources,
+            index,
+            notice,
+            ..
+        } = &mut self.login
+        else {
+            return;
+        };
+        *sources = crate::browser_cookie::detect_sources();
+        *index = (*index).min(sources.len().saturating_sub(1));
+        *notice = sources
+            .is_empty()
+            .then(|| "未发现可读取的浏览器 Cookie；请先登录对应网站后重试".to_string());
+    }
+
+    pub(super) fn back_from_browser_picker(&mut self) {
+        let LoginState::BrowserPicker {
+            platform,
+            method_id,
+            ..
+        } = &self.login
+        else {
+            return;
+        };
+        let index = self
+            .login_methods_for(*platform)
+            .iter()
+            .position(|method| method.id == *method_id)
+            .unwrap_or(0);
+        self.login = LoginState::Picker {
+            stage: LoginPickerStage::Method {
+                platform: *platform,
+                index,
+                notice: None,
+            },
+        };
+    }
+
+    pub(super) fn selected_browser_source(&self) -> Option<(PlatformId, BrowserCookieSource)> {
+        let LoginState::BrowserPicker {
+            platform,
+            sources,
+            index,
+            ..
+        } = &self.login
+        else {
+            return None;
+        };
+        sources
+            .get(*index)
+            .cloned()
+            .map(|source| (*platform, source))
+    }
+
+    pub(super) fn confirm_browser_picker(&mut self, tx: &UnboundedSender<AppEvent>) {
+        let Some((platform, source)) = self.selected_browser_source() else {
+            if let LoginState::BrowserPicker { notice, .. } = &mut self.login {
+                *notice = Some("未发现可读取的浏览器 Cookie；请先登录对应网站后按 r 重试".into());
+            }
+            return;
+        };
+        self.start_credentials_login(LoginRequest::ImportBrowser { platform, source }, tx);
     }
 
     pub(super) fn handle_login_form_key(&mut self, key: KeyEvent, tx: &UnboundedSender<AppEvent>) {
@@ -361,7 +474,8 @@ impl App {
         let seq = self.login_seq;
         let flow = match &request {
             LoginRequest::KugouCellphoneCaptcha { .. } => LoginFlow::Kugou,
-            LoginRequest::ImportSession { platform, .. } => LoginFlow::for_platform(*platform),
+            LoginRequest::ImportSession { platform, .. }
+            | LoginRequest::ImportBrowser { platform, .. } => LoginFlow::for_platform(*platform),
             _ => LoginFlow::Web,
         };
         self.login_flow = flow;
@@ -385,6 +499,15 @@ impl App {
                             return Err(LoginFailure::failed("会话文件内容为空"));
                         }
                         crate::session::import_session(platform, payload)
+                            .await
+                            .map(|_| ())
+                            .map_err(|error| LoginFailure::failed(error.to_string()))
+                    }
+                    LoginRequest::ImportBrowser { platform, source } => {
+                        let payload = crate::browser_cookie::read_cookie_header(platform, &source)
+                            .await
+                            .map_err(|error| LoginFailure::failed(error.to_string()))?;
+                        crate::session::import_session(platform, &payload)
                             .await
                             .map(|_| ())
                             .map_err(|error| LoginFailure::failed(error.to_string()))
@@ -468,10 +591,6 @@ impl App {
         let tx = tx.clone();
         let handle = tokio::spawn(async move {
             let result = match action {
-                AccountAction::Refresh => crate::session::refresh_session(platform)
-                    .await
-                    .map(|report| report.message())
-                    .map_err(|error| error.to_string()),
                 AccountAction::Logout => crate::session::clear_session(platform)
                     .map(|report| {
                         if report.removed {
@@ -646,6 +765,18 @@ impl App {
     }
 
     pub(super) fn handle_login_key(&mut self, key: KeyEvent, tx: &UnboundedSender<AppEvent>) {
+        if matches!(self.login, LoginState::BrowserPicker { .. }) {
+            match key.code {
+                KeyCode::Esc => self.back_from_browser_picker(),
+                KeyCode::Up | KeyCode::Char('k') => self.move_browser_picker(-1),
+                KeyCode::Down | KeyCode::Char('j') => self.move_browser_picker(1),
+                KeyCode::Enter => self.confirm_browser_picker(tx),
+                KeyCode::Char('r') => self.refresh_browser_picker(),
+                KeyCode::Char('q') => self.should_quit = true,
+                _ => {}
+            }
+            return;
+        }
         if matches!(self.login, LoginState::Form { .. }) {
             self.handle_login_form_key(key, tx);
             return;
@@ -662,6 +793,7 @@ impl App {
             if matches!(stage, LoginPickerStage::Platform { .. }) {
                 match key.code {
                     KeyCode::Esc => self.cancel_login(),
+                    KeyCode::Char('r') => self.refresh_login_status(tx),
                     KeyCode::Up | KeyCode::Char('k') => self.move_login_picker(-1),
                     KeyCode::Down | KeyCode::Char('j') => self.move_login_picker(1),
                     KeyCode::Enter => self.open_login_methods(),
@@ -689,6 +821,7 @@ impl App {
             } else {
                 match key.code {
                     KeyCode::Esc => self.back_to_login_platforms(),
+                    KeyCode::Char('r') => self.refresh_login_status(tx),
                     KeyCode::Up | KeyCode::Char('k') => self.move_login_picker(-1),
                     KeyCode::Down | KeyCode::Char('j') => self.move_login_picker(1),
                     KeyCode::Enter => self.confirm_login_method(tx),
