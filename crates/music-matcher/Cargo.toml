@@ -1,0 +1,10 @@
+[package]
+name = "music-matcher"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+music-core.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
