@@ -668,6 +668,15 @@ impl App {
         if self.focus == Focus::Queue && matches!(key.code, KeyCode::Esc) {
             self.focus = Focus::Results;
         }
+        if self.focus == Focus::Queue
+            && matches!(
+                key.code,
+                KeyCode::Char('d' | 'D') | KeyCode::Delete | KeyCode::Backspace
+            )
+        {
+            self.remove_selected_from_queue(tx);
+            return;
+        }
         if self.local_browser != LocalBrowser::Hidden && self.handle_local_key(key, tx) {
             return;
         }
@@ -723,7 +732,7 @@ impl App {
             KeyCode::End | KeyCode::Char('G') => self.select_edge(true),
             KeyCode::Enter => self.play_selected(tx),
             KeyCode::Char('a') => self.add_selected_to_queue(),
-            KeyCode::Char('d') => self.remove_selected_from_queue(),
+            KeyCode::Char('d') => self.remove_selected_from_queue(tx),
             KeyCode::Char(' ') => self.toggle_playback(tx),
             KeyCode::Char('n') => self.next_track(tx),
             KeyCode::Char('b') => self.prev_track(tx),

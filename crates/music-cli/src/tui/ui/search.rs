@@ -190,7 +190,7 @@ pub(super) fn draw_results(frame: &mut Frame, area: Rect, app: &App) {
 }
 
 pub(super) fn draw_queue(frame: &mut Frame, area: Rect, app: &App) {
-    let title = format!("播放队列  {} 首", app.queue.len());
+    let title = format!("播放队列  {} 首 · d/Delete 移除", app.queue.len());
     let block = focused_block(title, app.focus == Focus::Queue);
 
     if app.queue.is_empty() {

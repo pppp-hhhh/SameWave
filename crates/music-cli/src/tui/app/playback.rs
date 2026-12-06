@@ -378,11 +378,17 @@ impl App {
         ));
     }
 
-    pub(super) fn remove_selected_from_queue(&mut self) {
+    pub(super) fn remove_selected_from_queue(&mut self, tx: &UnboundedSender<AppEvent>) {
         if self.focus != Focus::Queue {
             self.log("d 只用于播放队列；按 Tab 切到队列后再试");
             return;
         }
+        let was_current = self.queue.current_index() == Some(self.queue_index);
+        let had_next = self.queue_index + 1 < self.queue.len();
+        let was_active = matches!(
+            self.snapshot.state,
+            PlaybackState::Playing | PlaybackState::Loading
+        );
         let Some(track) = self.queue.remove(self.queue_index) else {
             self.log("播放队列为空");
             return;
@@ -390,7 +396,46 @@ impl App {
         if self.queue_index >= self.queue.len() && self.queue_index > 0 {
             self.queue_index -= 1;
         }
-        self.log(format!("已移出队列：{}", track.title));
+        self.dirty = true;
+        if was_current {
+            self.clear_stopped_playback();
+            if was_active {
+                if had_next {
+                    if let Some(next) = self.queue.current().cloned() {
+                        self.play_track(next, tx);
+                    }
+                } else if self.queue.repeat() == RepeatMode::All {
+                    if let Some(first) = self.queue.items().first().cloned() {
+                        let _ = self.queue.select(&first.key());
+                        self.queue_index = 0;
+                        self.play_track(first, tx);
+                    }
+                }
+            }
+        }
+        self.log(format!(
+            "已移出队列：{} - {}",
+            track.title,
+            track.artist_names()
+        ));
+    }
+
+    /// 删除当前播放项后立即清空播放器与待取流状态，避免 UI 停在已不存在的曲目。
+    fn clear_stopped_playback(&mut self) {
+        self.player.stop();
+        self.play_seq = self.play_seq.wrapping_add(1);
+        self.pending_key = None;
+        self.restored_position = None;
+        self.pending_seek = None;
+        self.preparing = false;
+        self.finished_handled = false;
+        self.now_playing = None;
+        self.lyrics = LyricsState::None;
+        self.error = None;
+        self.snapshot = PlaybackSnapshot {
+            volume: self.snapshot.volume,
+            ..PlaybackSnapshot::default()
+        };
     }
 
     pub(super) fn toggle_playback(&mut self, tx: &UnboundedSender<AppEvent>) {

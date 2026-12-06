@@ -695,6 +695,112 @@ fn tab_from_playlist_detail_shows_queue_and_returns_to_tracks() {
 }
 
 #[test]
+fn queue_remove_key_removes_selected_track() {
+    let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    for (source, id) in [
+        (PlatformId::Netease, "ne-1"),
+        (PlatformId::Kugou, "kg-1"),
+        (PlatformId::QQ, "qq-1"),
+        (PlatformId::QQ, "qq-2"),
+    ] {
+        app.queue.push(test_track(source, id));
+    }
+    app.focus = Focus::Queue;
+    app.queue_index = 3;
+
+    app.handle_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE), &tx);
+
+    assert_eq!(app.queue.len(), 3);
+    assert!(app
+        .queue
+        .items()
+        .iter()
+        .all(|track| track.source_id != "qq-2"));
+    assert_eq!(app.queue_index, 2);
+    assert!(app
+        .logs
+        .last()
+        .is_some_and(|line| line.contains("已移出队列")));
+}
+
+#[test]
+fn delete_key_removes_selected_queue_track() {
+    let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    app.queue.push(test_track(PlatformId::Netease, "ne-1"));
+    app.queue.push(test_track(PlatformId::QQ, "qq-1"));
+    app.focus = Focus::Queue;
+    app.queue_index = 1;
+
+    app.handle_key(KeyEvent::new(KeyCode::Delete, KeyModifiers::NONE), &tx);
+
+    assert_eq!(app.queue.len(), 1);
+    assert!(app
+        .logs
+        .last()
+        .is_some_and(|line| line.contains("已移出队列")));
+}
+
+#[test]
+fn removing_current_queue_track_clears_playback() {
+    let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let track = test_track(PlatformId::Netease, "ne-1");
+    app.queue.push(track.clone());
+    app.focus = Focus::Queue;
+    app.queue_index = 0;
+    app.now_playing = Some(NowPlaying {
+        track: track.clone(),
+        availability: None,
+        switched_from: None,
+        note: None,
+    });
+    app.snapshot.state = PlaybackState::Playing;
+    app.snapshot.track_key = Some(track.key());
+
+    app.handle_key(KeyEvent::new(KeyCode::Delete, KeyModifiers::NONE), &tx);
+
+    assert!(app.queue.is_empty());
+    assert!(app.now_playing.is_none());
+    assert_eq!(app.snapshot.state, PlaybackState::Idle);
+    assert!(app.snapshot.track_key.is_none());
+}
+
+#[tokio::test]
+async fn removing_current_queue_track_advances_when_playing() {
+    let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let current = test_track(PlatformId::Netease, "ne-1");
+    let next = test_track(PlatformId::QQ, "qq-1");
+    app.queue.push(current.clone());
+    app.queue.push(next.clone());
+    app.focus = Focus::Queue;
+    app.queue_index = 0;
+    app.now_playing = Some(NowPlaying {
+        track: current,
+        availability: None,
+        switched_from: None,
+        note: None,
+    });
+    app.snapshot.state = PlaybackState::Playing;
+
+    app.handle_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE), &tx);
+
+    assert_eq!(app.queue.len(), 1);
+    assert_eq!(
+        app.queue.current().map(|track| track.source_id.as_str()),
+        Some("qq-1")
+    );
+    assert_eq!(
+        app.now_playing
+            .as_ref()
+            .map(|now| now.track.source_id.as_str()),
+        Some("qq-1")
+    );
+}
+
+#[test]
 fn playlist_tracks_are_playback_candidates() {
     let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
     app.playlist_tracks = vec![
