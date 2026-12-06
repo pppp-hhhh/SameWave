@@ -5,7 +5,8 @@
 //! 模块：
 //! - aggregate : 并发搜索多平台并合并结果
 //! - switch    : 换源调度（探测失败 -> 匹配同一首歌 -> 再探测）
-//! - session   : 三套账号凭据的加载、过期检测与降级
+//! - migrate   : 歌单迁移（读取源歌单 -> 匹配目标平台 -> 新建目标歌单）
+//! - session   : 三套账号登录态的并发巡检与降级提示
 
 pub mod aggregate;
 pub mod migrate;

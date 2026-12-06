@@ -1,0 +1,274 @@
+# music-service
+
+> 覆盖：并发聚合搜索、换源解析、歌单迁移、账号会话巡检。
+> 代码：`crates/music-service/src/{aggregate,switch,migrate,session}.rs`
+>
+> [← API 索引](../API.md) · 相关：[music-core](core.md) · [music-adapter](adapter.md) · [music-matcher](matcher.md) · [music-cli](cli.md)
+
+---
+
+与平台无关的聚合调度层。CLI 的 `play` / `media` 与 TUI 搜索、目录、播放已经
+使用 `aggregate` 与 `switch`；`migrate` 与 `session` 已作为库 API 提供，CLI
+命令尚未接入。
+
+## `music_service::aggregate`
+
+### `PlatformSearchResult`
+
+```rust
+pub struct PlatformSearchResult {
+    pub platform: PlatformId,
+    pub result: Result<Vec<SearchHit>, PlatformError>,
+}
+
+impl PlatformSearchResult {
+    pub fn hits(&self) -> Option<&[SearchHit]>;
+    pub fn error(&self) -> Option<&PlatformError>;
+}
+```
+
+### `search_all`
+
+```rust
+pub async fn search_all(
+    platforms: &PlatformMap,
+    order: &[PlatformId],
+    query: &SearchQuery,
+) -> Vec<PlatformSearchResult>;
+```
+
+- 按 `order` 给出的顺序并发调用各平台 `Platform::search`；
+- 同一平台在 `order` 中重复出现时只查询一次；
+- 注册表里没有的平台直接跳过，不伪造结果；
+- 每个平台内部去重：曲目按 `Track::key()`，专辑/歌手/歌单/MV/歌词按各自
+  `source + id`；
+- 单个平台失败只写入该平台的 `Err`，其他平台结果照常返回。
+
+返回的 `Vec` 顺序与 `order` 中的去重顺序一致，调用方可直接按顺序渲染。
+
+## `music_service::switch`
+
+### 记录类型
+
+```rust
+pub struct ProbeRecord {
+    pub track: Track,
+    pub score: Option<MatchScore>,
+    pub result: Result<Availability, String>,
+}
+
+impl ProbeRecord {
+    pub fn availability(&self) -> Option<&Availability>;
+    pub fn error(&self) -> Option<&str>;
+}
+
+pub struct PlaybackResolution {
+    pub target: Track,
+    pub target_availability: Availability,
+    pub track: Track,
+    pub play_url: PlayUrl,
+    pub availability: Availability,
+    pub switched_from: Option<PlatformId>,
+    pub score: Option<MatchScore>,
+    pub probes: Vec<ProbeRecord>,
+}
+
+impl PlaybackResolution {
+    pub fn is_preview(&self) -> bool;
+    pub fn switch_note(&self) -> Option<String>;
+}
+```
+
+### `SwitchError`
+
+```rust
+pub enum SwitchError {
+    MissingPlatform { platform: PlatformId },
+    NoPlayableSource { title: String },
+    PlayUrl { platform: PlatformId, error: PlatformError },
+}
+```
+
+### `resolve_playable`
+
+```rust
+pub async fn resolve_playable(
+    platforms: &PlatformMap,
+    target: &Track,
+    candidates: &[Track],
+    quality: Quality,
+) -> Result<PlaybackResolution, SwitchError>;
+```
+
+流程：
+
+1. 先 `probe` 目标曲目并记录；
+2. 目标 `Playable` 时直接选目标；
+3. 否则筛选其他平台的候选：`matcher::compare` 达到阈值、按 `source_id` 去重、
+   按匹配分降序（同分按曲目主键升序）；
+4. 逐个 `probe` 候选，遇到第一个 `Playable` 立即停止；
+5. 全程没有完整源时，回退到第一个 `Preview`（目标或候选）；
+6. 对最终选中的曲目调用 `Platform::play_url`。
+
+- `target_availability` 在探测本身失败时记为
+  `Availability::Unavailable { reason: 错误文本 }`；
+- `switched_from` 只在最终曲目与目标不是同一主键时设置；
+- `probes` 按探测顺序记录目标与所有已尝试候选，`score` 对目标为 `None`；
+- `is_preview()` 判断最终 `availability` 是否为 `Preview`；
+- `switch_note()` 生成「从 A 换到 B（分数）」与试听兜底的可读提示；
+- 本模块不输出终端文本，CLI/TUI 自行决定展示方式。
+
+## `music_service::migrate`
+
+### `MigrationOptions`
+
+```rust
+pub struct MigrationOptions {
+    pub target_platform: PlatformId,
+    pub playlist_name: Option<String>,
+    pub private: bool,
+    pub dry_run: bool,
+    pub search_limit: usize,
+    pub write_batch_size: usize,
+}
+
+impl MigrationOptions {
+    pub fn new(target_platform: PlatformId) -> Self;
+}
+```
+
+`MigrationOptions::new` 默认：
+
+| 字段 | 默认值 |
+|---|---|
+| `playlist_name` | `None`（正式执行时使用「源歌单名（迁移）」） |
+| `private` | `false` |
+| `dry_run` | `true` |
+| `search_limit` | `5`（实际至少 3） |
+| `write_batch_size` | `50` |
+
+### 结论与报告
+
+```rust
+pub enum MigrationItemStatus {
+    Matched,
+    LowConfidence,
+    Missing,
+    SearchFailed,
+}
+
+pub struct MigrationItem {
+    pub source: Track,
+    pub candidate: Option<Track>,
+    pub score: Option<MatchScore>,
+    pub status: MigrationItemStatus,
+    pub error: Option<String>,
+}
+
+impl MigrationItem {
+    pub fn is_writable(&self) -> bool;
+}
+
+pub struct MigrationReport {
+    pub source_playlist: Playlist,
+    pub target_platform: PlatformId,
+    pub dry_run: bool,
+    pub items: Vec<MigrationItem>,
+    pub target_playlist: Option<Playlist>,
+    pub added_tracks: usize,
+    pub warnings: Vec<String>,
+}
+
+impl MigrationReport {
+    pub fn matched(&self) -> usize;
+    pub fn low_confidence(&self) -> usize;
+    pub fn missing(&self) -> usize;
+    pub fn failed(&self) -> usize;
+}
+```
+
+- `Matched`：匹配分达到阈值，正式执行时可写入；
+- `LowConfidence`：找到相似曲目但分数不足，只供人工确认；
+- `Missing`：目标平台没有相似曲目；
+- `SearchFailed`：目标平台搜索请求失败，`error` 记录错误文本。
+
+### `MigrationError` 与 `migrate_playlist`
+
+```rust
+pub enum MigrationError {
+    MissingPlatform { platform: PlatformId },
+    Platform {
+        platform: PlatformId,
+        action: &'static str,
+        error: PlatformError,
+    },
+    WriteUnsupported { platform: PlatformId },
+}
+
+pub async fn migrate_playlist(
+    platforms: &PlatformMap,
+    source_platform: PlatformId,
+    source_playlist_id: &str,
+    options: &MigrationOptions,
+) -> Result<MigrationReport, MigrationError>;
+```
+
+行为：
+
+- 通过 `Platform::playlist_detail_with_tracks` 读取源歌单全量曲目；
+- 逐首在目标平台搜索，取匹配分最高的曲目；
+- 单首搜索失败记为 `SearchFailed`，不中断整张歌单；
+- `dry_run = true` 时只生成报告，不创建歌单、不加歌；
+- 正式执行前校验目标平台 `capabilities().playlist_write`，不支持则返回
+  `WriteUnsupported`；
+- 只新建目标歌单，不向已有歌单追加；
+- 加歌按 `write_batch_size` 分批；中途失败时保留已成功批次，把失败写入
+  `warnings` 并结束写入；
+- 没有达到阈值的曲目时，不创建空歌单，`target_playlist` 保持 `None`。
+
+## `music_service::session`
+
+```rust
+pub struct PlatformSession {
+    pub platform: PlatformId,
+    pub status: Result<PlatformStatus, String>,
+}
+
+impl PlatformSession {
+    pub fn is_logged_in(&self) -> bool;
+    pub fn is_expired(&self) -> bool;
+    pub fn is_anonymous(&self) -> bool;
+    pub fn summary(&self) -> String;
+}
+
+pub struct SessionSnapshot {
+    pub sessions: Vec<PlatformSession>,
+}
+
+impl SessionSnapshot {
+    pub fn logged_in(&self) -> Vec<&PlatformSession>;
+    pub fn expired(&self) -> Vec<&PlatformSession>;
+    pub fn has_degraded(&self) -> bool;
+}
+```
+
+```rust
+pub async fn inspect(
+    platforms: &PlatformMap,
+    order: &[PlatformId],
+) -> SessionSnapshot;
+
+pub async fn inspect_one(
+    platforms: &PlatformMap,
+    platform: PlatformId,
+) -> Result<PlatformStatus, String>;
+```
+
+- `inspect` 并发检查、保持顺序、重复平台只查一次；
+- `LoggedIn { account, vip }` 为已登录，`LoggedOut` 为匿名，`Expired` 为过期；
+- `Platform::status` 返回的 `Err` 记为检查失败，`summary()` 明确写出
+  「检查失败，已降级到匿名」；
+- `is_anonymous()` 对匿名、过期、检查失败都返回 `true`，表示不能使用登录能力；
+- `has_degraded()` 只要存在非已登录平台就返回 `true`；
+- `inspect_one` 未注册平台返回错误文本，不伪造 `LoggedOut`；
+- 本模块不读写凭据，只读取适配器已加载的登录态。

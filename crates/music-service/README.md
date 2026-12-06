@@ -1,47 +1,81 @@
 # music-service
 
-聚合调度。把多个平台组合起来用，是 CLI 与将来 GUI 共用的业务层。
-> ⚠️ **本 crate 目前是骨架**：只有模块划分与接口规划，没有任何实现。
-> 下面的内容描述的是**设计意图**，不是可用 API。
-## 职责
+聚合调度。把多个平台组合起来用，是 CLI、TUI 与将来 GUI 共用的业务层。
 
-| 模块 | 计划职责 |
-|---|---|
-| `aggregate.rs` | 并发搜索多平台并合并，单平台失败不影响整体 |
-| `switch.rs` | 换源调度：探测失败 → 匹配同一首歌 → 再探测 |
-| `migrate.rs` | 歌单迁移：把 A 平台歌单逐首匹配到 B 平台 |
-| `session.rs` | 三套账号凭据的加载、过期检测、降级 |
+状态：✅ `aggregate` / `switch` / `migrate` / `session` 均已实现，15 个单元测试。
+公开 API 见 [docs/api/service.md](../../docs/api/service.md)。
 
-## 与 music-cli 的关系
+## 模块
 
-`music-cli/src/app.rs` 里已经实现了 `aggregate` 与 `switch` 的逻辑，但写在 CLI 内部，
-GUI 将来无法复用。迁入本 crate 后：
+| 模块 | 职责 | 接入状态 |
+|---|---|---|
+| `aggregate.rs` | 按平台顺序并发搜索，单平台失败隔离，平台内去重 | CLI `play` / `media` 与 TUI 搜索/目录使用 |
+| `switch.rs` | 探测目标、匹配候选、完整源优先、试听兜底、取流 | CLI `play` 与 TUI 播放使用 |
+| `migrate.rs` | 读取源歌单全量曲目，逐首匹配，新建目标歌单并分批加歌 | API 已可用；CLI 尚无迁移命令 |
+| `session.rs` | 并发巡检登录态，区分已登录/过期/匿名/检查失败 | API 已可用；CLI 仍走适配器会话模块 |
 
+## aggregate
+
+```rust
+pub async fn search_all(
+    platforms: &PlatformMap,
+    order: &[PlatformId],
+    query: &SearchQuery,
+) -> Vec<PlatformSearchResult>;
 ```
-music-cli  ──> music-service::aggregate
-           ──> music-service::switch
-                     └─> music-adapter
-                     └─> music-matcher
+
+- 结果按 `order` 返回；重复平台只查一次，未注册平台跳过；
+- 每个平台内部按实体主键去重（曲目用 `source + source_id`）；
+- 单平台错误保留在 `PlatformSearchResult::error()`，不会拖垮其他平台。
+
+## switch
+
+```rust
+pub async fn resolve_playable(
+    platforms: &PlatformMap,
+    target: &Track,
+    candidates: &[Track],
+    quality: Quality,
+) -> Result<PlaybackResolution, SwitchError>;
 ```
 
-CLI 与 GUI 共用同一套实现。
+- 先探测目标；目标完整可播时直接取流；
+- 否则把候选按匹配分降序探测，`Playable` 优先；
+- 全程没有完整源时保留第一个 `Preview` 作为试听兜底；
+- `PlaybackResolution` 带 `probes`、`switched_from`、`score`，UI 可自行渲染过程；
+- 本模块只返回数据，不打印终端输出。
 
-## 迁移时的注意事项
+## migrate
 
-`aggregate`：
+```rust
+pub async fn migrate_playlist(
+    platforms: &PlatformMap,
+    source_platform: PlatformId,
+    source_playlist_id: &str,
+    options: &MigrationOptions,
+) -> Result<MigrationReport, MigrationError>;
+```
 
-- 保持现有语义：按给定平台顺序并发，单平台失败返回错误但不丢弃其他结果；
-- 迁入后 `music-cli` 的 `search_all` 应删除，改为调用本 crate。
+- `MigrationOptions::new` 默认 `dry_run = true`；
+- dry-run 只搜索匹配并生成报告，不调用任何写接口；
+- 正式执行时**只新建目标歌单**，不向已有歌单追加；
+- 加歌按 `write_batch_size` 分批；中途失败保留已成功批次并在 `warnings` 中说明；
+- 单首搜索失败记为 `SearchFailed`，不中断整张歌单。
 
-`switch`：
+## session
 
-- 现有逻辑在 `cmd_play` 里，包含 UI 打印（`render::note`），迁移时要**把输出与逻辑分离**；
-- 返回值应包含换源过程记录，供 UI 决定怎么展示。
+```rust
+pub async fn inspect(platforms: &PlatformMap, order: &[PlatformId]) -> SessionSnapshot;
+pub async fn inspect_one(
+    platforms: &PlatformMap,
+    platform: PlatformId,
+) -> Result<PlatformStatus, String>;
+```
 
-`migrate`：
-
-- 是**写入操作**，必须支持 dry-run；
-- 建议在目标平台新建歌单，而不是往已有歌单追加，便于回滚。
+- 并发检查，保持平台顺序，重复项只查一次；
+- `PlatformStatus::LoggedOut` 为匿名，`Expired` 为过期，`Err` 为检查失败；
+- `PlatformSession::summary()` 逐平台输出「已登录 / 匿名 / 过期 / 检查失败」；
+- 本模块不读写凭据；凭据落盘由适配器或 `music-store` 负责。
 
 ## 依赖
 
