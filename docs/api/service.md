@@ -1,15 +1,15 @@
 # music-service
 
-> 覆盖：并发聚合搜索、换源解析、歌单迁移、账号会话巡检。
-> 代码：`crates/music-service/src/{aggregate,switch,migrate,session}.rs`
+> 覆盖：并发聚合搜索、同一首歌匹配、换源解析、歌单迁移、账号会话巡检。
+> 代码：`crates/music-service/src/{aggregate,matcher,switch,migrate,session}.rs`
 >
-> [← API 索引](../API.md) · 相关：[music-core](core.md) · [music-adapter](adapter.md) · [music-matcher](matcher.md) · [music-cli](cli.md)
+> [← API 索引](../API.md) · 相关：[music-core](core.md) · [music-adapter](adapter.md) · [music-cli](cli.md)
 
 ---
 
 与平台无关的聚合调度层。CLI 的 `play` / `media` 与 TUI 搜索、目录、播放已经
-使用 `aggregate` 与 `switch`；`migrate` 与 `session` 已作为库 API 提供，CLI
-命令尚未接入。
+使用 `aggregate` 与 `switch`；`migrate` 已接入 CLI `music migrate`，默认
+dry-run，`--execute` 才写入；`session` 仍作为库 API 提供。
 
 ## `music_service::aggregate`
 
@@ -45,6 +45,40 @@ pub async fn search_all(
 - 单个平台失败只写入该平台的 `Err`，其他平台结果照常返回。
 
 返回的 `Vec` 顺序与 `order` 中的去重顺序一致，调用方可直接按顺序渲染。
+
+## `music_service::matcher`
+
+跨平台「同一首歌」匹配。国内平台普遍不暴露 ISRC，因此使用标题 + 歌手 + 时长的
+模糊匹配；匹配规则与 `music-adapter` 的搜索文本工具相互独立。
+
+```rust
+pub const DURATION_TOLERANCE_SECS: u32 = 5;
+
+pub struct MatchScore(pub u32);
+impl MatchScore {
+    pub const THRESHOLD: u32 = 40;
+    pub fn is_accept(self) -> bool;
+}
+
+pub fn normalize(input: &str) -> String;
+pub fn artist_tokens(raw: &str) -> Vec<String>;
+pub fn compare(target: &Track, candidate: &Track) -> Option<MatchScore>;
+pub fn best_match(target: &Track, candidates: &[Track]) -> Option<(Track, MatchScore)>;
+pub fn search_query(target: &Track) -> String;
+pub fn describe_switch(from: PlatformId, to: PlatformId, score: MatchScore) -> String;
+```
+
+| 函数 | 说明 |
+|---|---|
+| `normalize` | 去掉空白与常见标点、转小写 |
+| `artist_tokens` | 按 `/ & 、 , ; \|` 等分隔符拆分歌手，排序去重 |
+| `compare` | 比较两首歌；`None` 表示明确不是同一首 |
+| `best_match` | 在候选中找最高分的跨平台匹配 |
+| `search_query` | 构造「标题 + 主歌手」搜索词 |
+| `describe_switch` | 生成换源提示文案 |
+
+两道硬门槛：时长差超过 5 秒、标题完全不沾边、歌手完全不重叠时直接返回
+`None`。达到 `MatchScore::THRESHOLD` 才算可接受的匹配。
 
 ## `music_service::switch`
 

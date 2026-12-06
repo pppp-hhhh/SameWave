@@ -177,11 +177,14 @@ music local play <target>
 
 TUI: music tui -> F 打开本地库
   └─> LocalLibrary::load(default_index_path)
+        ├─> o 选择目录 -> 后台 LocalLibrary::scan + save
+        │     └─> 完成后刷新列表，保留当前过滤条件
         └─> / 过滤标题 / 歌手 / 专辑 / 路径
               └─> Enter -> AudioPlayer::load_file（不探测、不换源、不联网）
 ```
 
 无音频设备时播放器走显式降级时间轴，CLI 会打印 warning；不会伪造播放成功。
 本地曲目进入普通播放队列后，`n` / `b`、循环、随机与会话恢复同样适用；恢复后
-按 `Space` 会直接重新读盘并回到上次位置。TUI 不做目录扫描，扫描仍由
-`music local scan` 负责。
+按 `Space` 会直接重新读盘并回到上次位置。TUI 的目录选择只负责选择根目录，
+实际递归扫描与增量索引仍由 `music-local` 的 `LocalLibrary::scan` 完成；CLI 的
+`music local scan` 继续保留，便于脚本化调用。

@@ -33,8 +33,8 @@ music-core
 - 搜索：标题、歌手、专辑、路径模糊匹配；
 - 播放：本地曲目统一成 `PlatformId::Local` 的 `Track`，交给
   `music_player::AudioPlayer::load_file` 直接读盘解码；
-- TUI：`F` 打开本地库，`/` 过滤，Enter 直接播放、`a` 入队；TUI 只读索引，
-  目录扫描仍由 `music local scan` 完成；
+- TUI：`F` 打开本地库，`o` 选择音乐文件夹并后台扫描，`/` 过滤，Enter 直接
+  播放、`a` 入队；扫描完成后自动刷新列表并保留当前过滤条件；
 - 播放列表：M3U/M3U8 与纯文本导入导出，只写引用，不复制音频。
 
 ## 索引文件

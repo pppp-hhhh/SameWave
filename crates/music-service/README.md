@@ -2,7 +2,8 @@
 
 聚合调度。把多个平台组合起来用，是 CLI、TUI 与将来 GUI 共用的业务层。
 
-状态：✅ `aggregate` / `switch` / `migrate` / `session` 均已实现，15 个单元测试。
+状态：✅ `aggregate` / `matcher` / `switch` / `migrate` / `session` 均已实现，
+22 个单元测试。
 公开 API 见 [docs/api/service.md](../../docs/api/service.md)。
 
 ## 模块
@@ -10,6 +11,7 @@
 | 模块 | 职责 | 接入状态 |
 |---|---|---|
 | `aggregate.rs` | 按平台顺序并发搜索，单平台失败隔离，平台内去重 | CLI `play` / `media` 与 TUI 搜索/目录使用 |
+| `matcher.rs` | 曲目归一化、歌手拆分、同一首歌打分与换源文案 | `switch` / `migrate` 与 CLI 主结果选择使用 |
 | `switch.rs` | 探测目标、匹配候选、完整源优先、试听兜底、取流 | CLI `play` 与 TUI 播放使用 |
 | `migrate.rs` | 读取源歌单全量曲目，逐首匹配，新建目标歌单并分批加歌 | API 已可用；CLI 尚无迁移命令 |
 | `session.rs` | 并发巡检登录态，区分已登录/过期/匿名/检查失败 | API 已可用；CLI 仍走适配器会话模块 |
@@ -27,6 +29,23 @@ pub async fn search_all(
 - 结果按 `order` 返回；重复平台只查一次，未注册平台跳过；
 - 每个平台内部按实体主键去重（曲目用 `source + source_id`）；
 - 单平台错误保留在 `PlatformSearchResult::error()`，不会拖垮其他平台。
+
+## matcher
+
+```rust
+pub fn normalize(input: &str) -> String;
+pub fn artist_tokens(raw: &str) -> Vec<String>;
+pub fn compare(target: &Track, candidate: &Track) -> Option<MatchScore>;
+pub fn best_match(target: &Track, candidates: &[Track]) -> Option<(Track, MatchScore)>;
+pub fn search_query(target: &Track) -> String;
+pub fn describe_switch(from: PlatformId, to: PlatformId, score: MatchScore) -> String;
+```
+
+- 标题去空格与常见标点后比较，歌手串拆分排序，解决歌手顺序差异；
+- 时长差超过 `DURATION_TOLERANCE_SECS`（5 秒）直接拒绝；
+- 标题不沾边或歌手完全不重叠直接拒绝；
+- `MatchScore::THRESHOLD` 为 40，达到阈值才算可接受的匹配；
+- `best_match` 跳过同平台候选，因为换源的语义是去其他平台找。
 
 ## switch
 
@@ -79,4 +98,4 @@ pub async fn inspect_one(
 
 ## 依赖
 
-`music-core`、`music-adapter`、`music-matcher`。
+`music-core`、`music-adapter`。

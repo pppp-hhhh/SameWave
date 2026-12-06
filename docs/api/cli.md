@@ -26,7 +26,11 @@ music search <关键词> [-c <分类>] [--only <平台>] [-l <条数>]
 music album  <关键词> [--pick N] [--from <平台>] [--only <平台>] [--tracks N]
 music artist <关键词> [--pick N] [--from <平台>] [--only <平台>] [--songs N] [--albums N]
 music song   <关键词> [--pick N] [--from <平台>] [--only <平台>] [--info] [--lyrics] [--comments N] [--new] [--similar N]
+music comment post <关键词> --content <正文> [--pick N] [-p qq]
+music comment <delete|like> <评论id> [-p qq]
+music mv     <关键词> [--pick N] [--br 240|480|720|1080|2160] [--from <平台>] [--only <平台>]
 music play   <关键词> [-q <音质>] [--only <平台>] [--from <平台>]
+music migrate <源平台> <源歌单id> [--to qq] [--name <歌单名>] [--execute] [--private] [--search-limit N] [--batch-size N]
 music local  scan <目录或文件...> [--index <路径>]
 music local  list [关键词] [-l <条数>] [--index <路径>]
 music local  search <关键词> [-l <条数>] [--index <路径>]
@@ -36,7 +40,7 @@ music local  export <播放列表> [-q <关键词>] [-l <条数>] [--index <路�
 music local  status [--index <路径>]
 music tui    [关键词] [-q <音质>] [--only <平台>] [--from <平台>]
 music recommend <daily|fm|playlists> [-p netease|qq|kugou] [-l <条数>] [--offset N]
-music radio <list|tracks <电台id>> [-p qq|kugou] [-l <条数>]
+music radio <list|tracks <电台id>|long-audio|long-audio-tracks <长音频id>> [-p qq|kugou] [-l <条数>]
 music suggest [关键词] [--hot] [-p qq|kugou] [-l <条数>]
 ```
 
@@ -97,13 +101,17 @@ music login netease --method mobile-captcha --phone 13800000000
 music login netease --method email-password --email someone@163.com
 music login netease --method mobile-password --phone 13800000000 --password-stdin
 music login qq                      # QQ 互联网页授权二维码
+music login qq --method wechat-qr   # QQ 音乐微信扫码授权
+music login netease --method web-cookie
+music login qq --method web-cookie   # 自动列出本机浏览器 profile 并选择
+music login qq --method web-cookie --browser chrome --profile Default
 music login kugou                   # 酷狗 App 扫码
 music login kugou --method mobile-captcha --phone 13800000000 --send-code
 music login kugou --method mobile-captcha --phone 13800000000 --captcha 123456
 music login kugou --method wechat-qr
 music login qq --list-methods       # 查看该平台全部登录方式与状态
-music login qq --input-file cookies.txt
-music login netease --input-stdin
+music login qq --input-file cookies.txt   # 兼容脚本导入
+music login netease --input-stdin         # 兼容脚本导入
 music login kugou --input-file kugou-token.json
 music refresh kugou                 # 用已保存会话刷新 token
 music logout qq                     # 删除本地会话
@@ -121,21 +129,30 @@ music logout qq                     # 删除本地会话
 - `--send-code`：仅酷狗；向 `--phone` 发送短信验证码，不直接登录；
 - `--password-stdin`：从 stdin 读取一行密码，适合脚本；默认用 `rpassword`
   隐藏输入。密码只在内存中计算 MD5，不落盘、不进命令历史或日志；
-- `--input-file <path>` / `--input-stdin`：导入浏览器 Cookie 或酷狗会话 JSON。
+- `--browser <browser>`：从本机浏览器导入网易云 / QQ Cookie；可选
+  `chrome|chromium|brave|arc|dia|edge|firefox|safari`。省略时会自动探测并列出
+  可用浏览器 profile，在终端选择；
+- `--profile <name>`：浏览器 profile 目录名或显示名，例如 `Default`、
+  `Profile 1`；检测到多个 profile 时用于脚本明确选择；
+- `--input-file <path>` / `--input-stdin`：兼容脚本导入。网易云 / QQ 读取
+  Cookie 文本，酷狗读取 token 会话 JSON。
   `--input-file -` 也按 stdin 读取；输入没有回显，也不会写入日志；
 - `--clear-session`：`music logout <平台>` 的兼容入口；删除该平台已保存的
   本地会话文件，不访问网络；
 - `--refresh`：`music refresh <平台>` 的兼容入口；酷狗会调用
-  `/v5/login_by_token` 真实刷新 token，网易云与 QQ 只做在线复核并续存 Cookie；
+  `/v5/login_by_token` 真实刷新 token，QQ 会调用网页/微信续期接口刷新票据，
+  网易云只做在线复核并续存 Cookie；
 - `--reset-kugou-salt`：仅酷狗扫码登录使用，重新输入登录签名材料。
 
 网易云与 QQ 的 Cookie 导入会先解析并调用 `status()` 校验，只有上游确认
 `LoggedIn` 才写 `0600` 会话文件；`Expired` / `LoggedOut` 会报错且不覆盖旧文件。
 酷狗 `token-import` 只校验 JSON 结构与非空 `token`，有效性在下一次真实请求时确认。
+浏览器导入只读取本机 Cookie 数据库，不启动浏览器、不输出 Cookie 值。Chrome /
+Edge 在 macOS 上可能触发系统钥匙串授权；Safari 需要终端具有“完全磁盘访问权限”。
 网易云网页版支持二维码、浏览器 Cookie 导入、手机号 + 密码、手机号 + 短信验证码
-与网易邮箱 + 密码；酷狗支持 App 扫码、手机验证码、微信扫码、会话导入与 token
+与网易邮箱 + 密码；酷狗支持 App 扫码、手机验证码、微信扫码、token 会话导入与 token
 刷新。酷狗微信扫码需要外部注入 `KUGOU_WX_APPID` / `KUGOU_WX_SECRET`。
-QQ 的微信授权与酷狗的 QQ 授权仍未实现。
+QQ 支持手机 QQ 扫码、微信扫码与浏览器 Cookie 导入；酷狗的 QQ 授权仍未实现。
 
 ## `music logout`
 
@@ -159,19 +176,22 @@ music refresh kugou
 
 - 网易云：读取本地网页 Cookie，调用 `status()` 在线复核；成功则续存响应中
   刷新过的 Cookie，失败不写文件；
-- QQ：读取会话文件、构造 `QqLivePlatform` 复核登录态；成功则重新写入 Cookie；
+- QQ：读取会话文件、构造 `QqLivePlatform`，用网页 `QQLogin` 或微信
+  `music.login.LoginServer/Login` 换取新票据；只有票据确实变化才写回 `0600`
+  会话，失败返回原始 `Unauthorized`；
 - 酷狗：调用 `/v5/login_by_token` 刷新 token，需要登录签名材料与 AES 材料；
   缺材料时会尝试自动同步，失败则提示运行 `music login kugou` /
   `music kugou-salt sync`。
 
-网易云与 QQ 的网页 Cookie 没有可交换的 refresh token，因此 `refresh` 的语义
-是“复核并续存”，不是延长凭据有效期；失效时仍需重新扫码或导入。
+网易云网页 Cookie 没有可交换的 refresh token，因此 `refresh` 的语义是“复核并
+续存”；QQ 手机 QQ 登录用旧 `musickey` 续期，微信登录额外使用
+`refresh_token/refresh_key/openid`。没有续期材料或上游拒绝时仍需重新扫码/导入。
 
-`playlist` 默认使用网易云网页版；`-p/--platform kugou` 支持读写，`qq` 为只读。
+`playlist` 默认使用网易云网页版；`-p/--platform kugou` 与 `qq` 支持读写。
 网易云写操作要求 Cookie 同时包含 `MUSIC_U` 与 `__csrf`；网易云与酷狗删除歌单
 都必须传 `--yes`。三平台都支持 `search` / `show` / `tracks` / `mine` / `square` /
-`toplist`；创建、改名、描述、标签、增删曲目、收藏与删除由网易云和酷狗提供，
-QQ 仅支持上述读取入口。
+`toplist`；创建、改名、描述、标签、增删曲目、收藏与删除三平台均已接入。
+QQ 删除歌单同样要求 `--yes`，榜单 `top:*` 与“我喜欢” `201` 不允许元数据编辑。
 
 网易云额外提供账号喜欢列表与红心：
 
@@ -232,7 +252,7 @@ music account qq
 QQ 输出昵称、用户 ID、会员状态、歌单数、“我喜欢”曲目数、关注歌手数与头像。
 匿名或登录态失效时明确报未登录，不会返回空账号。
 
-## `music playlist`（QQ 只读）
+## `music playlist`（QQ 读写）
 
 ```bash
 music playlist mine -p qq
@@ -242,12 +262,33 @@ music playlist tracks 1169459379 -p qq --limit 20
 music playlist show 201 -p qq          # “我喜欢”
 music playlist tracks 201 -p qq
 music playlist square -p qq -l 5       # 歌单广场 / 推荐歌单
+music playlist toplist -p qq -l 10     # 官方榜单
+music playlist show top:26 -p qq
+music playlist tracks top:26 -p qq --limit 10
+music playlist create -p qq "我的歌单"
+music playlist rename -p qq 1169459379 "新名字"
+music playlist desc -p qq 1169459379 "新描述"
+music playlist tags -p qq 1169459379 "流行,7"
+music playlist add -p qq 1169459379 0039MnYb0qxYhV
+music playlist del -p qq 1169459379 0039MnYb0qxYhV
+music playlist like -p qq 0039MnYb0qxYhV
+music playlist unlike -p qq 0039MnYb0qxYhV
+music playlist liked -p qq -l 20
+music playlist subscribe -p qq 1169459379
+music playlist unsubscribe -p qq 1169459379
+music playlist delete -p qq 1169459379 --yes
 ```
 
 - `show` 自动翻页取完整 `track_ids`，只预览前 10 首；
 - `tracks` 按原始顺序分页读取，`--limit` 不传时取全量；
 - `square` 只有一条推荐流，`--cat` / `--order` 非默认值会被忽略并提示；
 - “我喜欢”的稳定 ID 是 `201`，详情走 `disstid=0&dirid=201`；
+- 榜单 ID 是 `top:<topId>`；榜单和“我喜欢”都拒绝改名/描述/标签等元数据编辑；
+- `add` / `del` / `like` / `unlike` 的参数是 `songmid`，不是数字 `songId`；
+  QQ 会先走详情接口转换；
+- `tags` 可传数字标签 ID 或标签库里的中文名；多标签用逗号分隔；
+- 写操作要求 QQ 登录态；空 `tid`/`dirId` 解析不到时明确报错，不会猜测写入；
+- 红心写入后会读回 `m_fan` 校验；API 返回成功但状态未变化时会报错；
 - 普通歌单 ID 使用可分享的 `tid`。
 
 ## `music recommend` / `music radio` / `music suggest`
@@ -259,6 +300,8 @@ music recommend fm -p qq -l 15
 music recommend playlists -p qq -l 12 --offset 0
 music radio list -p qq -l 20
 music radio tracks 199 -p qq -l 20
+music radio long-audio -p qq -l 5
+music radio long-audio-tracks 17314215 -p qq -l 5
 music suggest 晴天 -p qq
 music suggest --hot -p qq
 ```
@@ -266,7 +309,10 @@ music suggest --hot -p qq
 - 网易云、QQ 与酷狗都支持账号每日推荐；未登录明确报错；
 - `recommend fm` 读取账号私人 FM；未登录明确报错；
 - `recommend playlists` 与歌单广场共用同一条推荐流，`--offset` 是游标；
-- `radio list` 返回音乐电台（不是长音频/播客），`radio tracks` 的 ID 必须是数字；
+- `radio list` 返回音乐电台，`radio tracks` 的 ID 必须是数字；
+- `radio long-audio` 在 QQ 上返回长音频/播客列表，在酷狗上返回长音频歌单；
+- `radio long-audio-tracks <id>` 目前仅支持 QQ；长音频 ID 就是专辑 ID，节目
+  可继续用 `play` / TUI 处理；
 - `suggest` 返回输入联想，`--hot` 返回热搜词。
 
 ## `music search`（QQ 歌词检索）
@@ -277,6 +323,35 @@ music search 雨下整夜 -c lyric -p qq -l 2
 
 QQ 歌词检索返回 `LyricHit`，展示命中的歌曲、歌手与歌词片段；片段会清理
 `<em>` 标签和换行。其他平台未接入歌词检索时会明确返回 `NotImplemented`。
+
+## `music comment`（QQ）
+
+```bash
+music comment post 晴天 --content "好听"
+music comment post 晴天 --content "好听" --pick 2
+music comment like 123456
+music comment like 123456 --undo
+music comment delete 123456
+```
+
+- 仅支持 QQ；`post` 先按关键词搜索单曲，再用详情里的数字 `song_id` 发表评论；
+- 正文 trim 后不能为空，最多 300 字；
+- 未登录会在发请求前报 `Unauthorized`，不会伪造成功；
+- 写接口是旧版 H5，不需要 `zzc` / `ag-1` 签名；测试只使用 wiremock。
+
+## `music migrate`
+
+```bash
+music migrate netease 3778678 --to qq              # 默认 dry-run
+music migrate netease 3778678 --to qq --execute    # 创建目标歌单并写入
+music migrate kugou collection_3_1330096768_117_0 --to qq --name "迁移歌单"
+```
+
+- 读取源歌单全量曲目，逐首在目标平台搜索并按标题/歌手/时长打分；
+- 默认 `dry_run`，只输出可写入 / 低置信 / 缺失 / 搜索失败统计，不写任何数据；
+- `--execute` 才新建目标歌单并分批添加达到阈值的曲目；中途失败会保留已写入批次并输出 warning；
+- `--search-limit` 控制每首曲目的候选搜索条数，`--batch-size` 控制加歌批大小；
+- `--private` 仅在 `--execute` 时生效。
 
 ## `music playlist`（酷狗）
 
@@ -345,7 +420,7 @@ music play 晴天 --from qq -q flac
 
 - 并发搜索所有平台的单曲分类，`--from` 指定平台的第一条为目标；
 - `--only` 只搜索指定平台，不会再用其他平台换源；
-- `probe` 探测目标源，不可用则按 `matcher::compare` 打分降序逐个换源；
+- `probe` 探测目标源，不可用则按 `music_service::matcher::compare` 打分降序逐个换源；
 - 完整可播（`Playable`）优先，出现即停止换源；
 - 全程没有完整源时回退到第一个 `Preview`，提示
   「没有完整可播源，回退到仅试听 Ns」，随后仍调用 `play_url` 输出直链；
@@ -409,6 +484,20 @@ music song 晴天 --from qq --pick 2 --info
 - 酷狗已实现搜索、播放、歌单读取与账号概要；`song` 的详情、评论、相似歌曲
   仍会明确返回 `NotImplemented`，不会伪造结果。
 
+## `music mv`
+
+```bash
+music mv 晴天 -p qq --br 720
+music mv 晴天 --from qq --br 1080
+```
+
+- 按 MV 分类搜索后打开详情，展示歌手、时长、发行日期、封面、简介与可用清晰度；
+- `--br` 支持 240 / 480 / 720 / 1080 / 2160；QQ 的档位按 `filetype` 映射，
+  请求档位缺失时选不高于它的最高档；
+- QQ 取流走 `gosrf.Stream.MvUrlProxy/GetMvUrls`，优先 `freeflow_url` 完整 mp4，
+  直链带短时效，不持久化；
+- 全部档位无链接时，匿名报需登录，登录态报不可用，不回退 mock 数据。
+
 ## `music tui`
 
 交互式终端播放器。布局为「三列搜索结果 / 播放队列 / 歌单 / 本地音乐 / 专辑歌手 MV
@@ -433,23 +522,24 @@ music tui 晴天 --only netease -q flac
 - `F` 打开本地音乐库；库内 `/` 只按标题 / 歌手 / 专辑 / 路径过滤，Enter
   用 `AudioPlayer::load_file` 直接读盘播放，`a` 加入同一播放队列。索引默认
   `~/.config/music-player/local-library.json`，可用 `MUSIC_LOCAL_INDEX` 覆盖；
-  扫描仍在终端运行 `music local scan <目录>`，之后在 TUI 内按 `u` 刷新；
+  按 `o` 打开文件夹选择器：Enter 进入子目录，`Space` 扫描选中目录，`s`
+  扫描当前目录。扫描在后台执行，完成后自动刷新曲库并保留过滤条件；
 - 播放队列、当前曲目、进度、音量、循环与随机状态保存在
   `~/.config/music-player/tui-session.json`（Unix `0600`，原子写入）。只保存
   曲目元数据与播放位置，不保存播放直链、Cookie 或账号凭据；空队列会清理旧会话；
 - 默认跨平台并发；指定 `--only` 时只查询该平台并锁定全局作用域，顶部显示
   “锁定”标记；
 - 单平台失败只记录日志，不影响其他平台的结果；
-- Enter 播放选中曲目：先 `probe`，不可用则用 `music-matcher` 换源，再 `play_url`；
+- Enter 播放选中曲目：先 `probe`，不可用则用 `music_service::matcher` 换源，再 `play_url`；
   没有完整可播源时回退到第一个试听源，并在状态栏标注仅试听；
 - 真实直链下载到内存后由 `music-player` 的 rodio 线程解码，不落盘；
 - 无音频设备时走显式降级时间轴，界面会标注「降级进度」；
 - 当前播放源没有歌词时，会尝试回退到换源前曲目的歌词（网易云网页版）。
 - 歌单浏览跟随全局平台作用域：网易云走网页版真实接口，酷狗/QQ 走各自 `live`
   接口；三平台都支持 `p` 搜索、`m` 我的歌单、`f` 歌单广场与 `t` 官方榜单。
-  Enter 打开详情，详情页 Enter 播放、`a` 入队。写操作（改名、描述、标签、加歌、
-  移除曲目、收藏/取消收藏、删除歌单）由网易云与酷狗提供；QQ 只读，会在执行前
-  提示未接入。
+  Enter 打开详情，详情页 Enter 播放、`a` 入队。写操作（新建、改名、描述、标签、
+  加歌、移除曲目、收藏/取消收藏、删除歌单）三平台均已接入；榜单与“我喜欢”
+  的元数据编辑会被明确拒绝。
 - 专辑 / 歌手详情从统一搜索结果进入，`V` 单独打开 MV 搜索。详情能力通过
   `Platform::capabilities()` 预检；三平台都提供真实专辑/歌手详情，网易云与酷狗
   还提供 MV 详情。专辑详情列出完整曲目；歌手详情列出热门歌曲与热门专辑。
@@ -467,17 +557,22 @@ music tui 晴天 --only netease -q flac
 - 按 `l` 打开统一登录选择：`1` 网易云、`2` 酷狗、`3` QQ，或用 `↑/↓`、`j/k`
   移动后 Enter 确认；选择器默认停在启动时的首选平台（如 `--only qq` 默认 QQ）。
   网易云/酷狗用 Unicode 半块渲染带静区的二维码，并显示
-  可复制的登录 URL；QQ 上游只返回二维码 PNG，TUI 会先解码并在终端绘制；
-  解码失败时才用系统图片查看器打开临时图片（`0600`），弹窗内显示路径与扫码状态，
-  `r` 重新获取、`Esc` 取消。
+  可复制的登录 URL；QQ 手机 QQ 返回 PNG、微信返回 JPEG，TUI 都会先解码并在终端
+  绘制；解码失败时才用系统图片查看器打开临时图片（`0600`）。申请二维码有 15 秒
+  超时，不会长期停留在“正在申请二维码”；弹窗内显示路径与扫码状态，`r` 重新获取、
+  `Esc` 取消。
   确认后会话写入 `~/.config/music-player/qq-web-cookie.json`。
 - 网易云选中手机号密码、短信验证码或邮箱密码后进入表单：`Tab` / `↑↓` 切换
   字段，`Ctrl+S` 发送短信验证码，`Enter` 登录，`Esc` 返回方式列表；密码字段
   以遮罩显示，不写入日志或会话文件。
-- 选择“Cookie / Token 导入”后进入文件路径表单，输入本地会话文件路径并按
-  Enter；TUI 读取文件后调用与 CLI 相同的导入逻辑，不在界面打印凭据。
-- 登录方式列表末尾额外提供“刷新登录态”和“退出登录”：刷新会在线复核并
-  续存 Cookie，酷狗走真实 token 刷新；退出登录删除该平台本地会话文件。
+- 选择“Cookie / Token 导入”后：网易云 / QQ 先选择本机浏览器的 profile，
+  `r` 重新识别，Enter 读取该站点 Cookie 后调用与 CLI 相同的导入逻辑；酷狗
+  进入会话文件路径表单。Cookie 与 token 只在本机内存中读取，不在界面打印或
+  写入日志。
+- 打开登录弹窗时自动检测三平台登录态，并在平台/方式页显示当前账号状态；
+  按 `r` 只重新检测，不会刷新票据。登录方式列表只列登录方式，账号操作仅保留
+  “退出登录”并删除该平台本地会话文件。真正的 token 刷新仍由 `music refresh`
+  负责。
 - 扫码弹窗内 `r` 重新获取、`Esc` 取消并终止轮询；登录成功后自动重建平台会话，
   无需退出 TUI。酷狗已在默认注册表中，不需要额外开关。
 
@@ -485,6 +580,7 @@ music tui 晴天 --only netease -q flac
 |---|---|
 | `/` | 输入关键词，Enter 统一搜索歌曲 / 专辑 / 歌手 |
 | `F` | 打开本地音乐库；库内 `/` 过滤本地曲目，Enter 直接读盘播放，`a` 入队 |
+| `o` | 本地库内选择音乐文件夹；Enter 进入，`Space` 扫描选中，`s` 扫描当前目录 |
 | `V` | 单独搜索 MV（歌单详情中 `A` 仍是添加歌曲） |
 | `p` | 打开全局作用域对应的歌单搜索 |
 | `m` / `f` / `t` | 我的歌单 / 歌单广场 / 官方榜单（三平台） |

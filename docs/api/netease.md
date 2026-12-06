@@ -196,6 +196,18 @@ impl NeteaseWebPlatform {
 `Debug` 不打印 Cookie 值。歌单写操作要求 Cookie 同时包含 `MUSIC_U` 与
 `__csrf`；缺失时直接返回错误。
 
+CLI 的 `web-cookie` 登录方式使用 `netease::auth` 中的浏览器导入元数据：
+
+```rust
+pub const BROWSER_COOKIE_URL: &str = "https://music.163.com";
+pub const BROWSER_COOKIE_ORIGINS: &[&str];
+pub const BROWSER_COOKIE_REQUIRED_ANY: &[&[&str]]; // 至少满足一组，当前为 MUSIC_U
+```
+
+`BROWSER_COOKIE_URL` 用于提示用户登录的站点；`BROWSER_COOKIE_ORIGINS` 指定从浏览器
+Cookie 数据库筛选的站点来源；`BROWSER_COOKIE_REQUIRED_ANY` 是本地完整性校验。
+浏览器探测与读取由 CLI 层完成，适配器不直接访问浏览器数据。
+
 手机号/邮箱登录前若 Cookie 中没有 `NMTID`，会先请求
 `GET /api/nuser/account/get` 获取基础 Cookie；密码只在内存中计算 MD5。
 登录返回 `-460` 时映射为 `RiskControl`，不重试、不绕过；`502` 表示账号或密码

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-多平台音乐聚合播放器：Rust workspace，8 个 crate。登录自己的账号，做单曲换源与歌单迁移。
+多平台音乐聚合播放器：Rust workspace，7 个 crate。登录自己的账号，做单曲换源与歌单迁移。
 
 当前阶段已删除模拟数据层，默认走真实接入：**网易云网页版 + 酷狗公开接口 +
 QQ 社区 Web**。默认搜索、探测、取流会联网。网易云固定使用网页版，不接入官方
@@ -22,6 +22,7 @@ cargo run -- search 晴天 -c song
 cargo run -- play 晴天 --from qq      # 演示多级换源
 cargo run -- tui                      # 交互式终端播放器（按 F 浏览本地库）
 cargo run -- login                    # 网易云网页版扫码登录
+cargo run -- login qq --method web-cookie  # 自动识别浏览器并选择导入
 cargo run -- refresh kugou            # 酷狗 token 刷新；网易云/QQ 为复核续存
 cargo run -- logout --all             # 删除三个平台的本地会话
 cargo run -- local scan ~/Music       # 本地目录扫描（增量索引）
@@ -58,13 +59,11 @@ cargo run -- local play 晴天          # 本地曲目直接播放
 **有实现**：`music-core` 全部、`music-adapter` 的 `mod.rs` / `search.rs` / `load.rs`、
 网易云的 `detail` / `playlist` / `user` / `auth` / `lyric` / `recommend` / `comment` / `rank` /
 `suggest` / `radio`、`netease/web/`（网页版）、`kugou/live/`、`qq/live/`、
-`utils` 的 `text` / `cache` /
-`lyric_fmt` / `http`、`music-matcher`、`music-cli`、`music-player`、
-`music-store` 的 `persist`、`music-local` 全部。
+`utils` 的 `text` / `cache` / `lyric_fmt` / `http`、`music-service` 全部
+（含 `matcher`）、`music-cli`、`music-player`、`music-store` 全部、`music-local` 全部。
 
 **是骨架**：酷狗、QQ 各自的 `detail` / `playlist` / `user` / `auth` / `lyric` / `recommend` /
-`comment` / `rank` / `suggest` / `radio`；`utils/sign` 仅是位置说明；
-`music-service` 全部；`music-store` 的 `config` / `credential`。
+`comment` / `rank` / `suggest` / `radio`；`utils/sign` 仅是位置说明。
 
 判断方法：
 
@@ -98,7 +97,7 @@ wc -l crates/music-adapter/src/kugou/*.rs      # 10 行左右的是骨架
 | 音质档位映射 | `crates/music-adapter/src/<平台>/load.rs` |
 | 端点或路由头常量 | 同上两个文件的 `ENDPOINT*` / `ROUTER_HEADER` |
 | 新增实体模型 | `crates/music-core/src/model/` 下新建文件 + 在 `mod.rs` 导出 |
-| 换源匹配规则 | `crates/music-matcher/src/lib.rs` |
+| 换源匹配规则 | `crates/music-service/src/matcher.rs` |
 | CLI 命令 | `crates/music-cli/src/main.rs`（定义）+ `app.rs`（实现）+ `render.rs`（输出） |
 | TUI 界面 | `crates/music-cli/src/tui/`（`app.rs` 状态、`ui.rs` 绘制） |
 | 网易云网页版搜索 / 取流 | `crates/music-adapter/src/netease/web/search.rs`、`load.rs` |

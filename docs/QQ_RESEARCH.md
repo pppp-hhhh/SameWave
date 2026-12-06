@@ -4,7 +4,7 @@
 >
 > 本文只记录接口事实、适配边界与仓库差异，不记录签名算法、密钥、抓包参数或任何绕过平台限制的实现。
 > 项目默认已启用 QQ 社区 Web 的搜索、详情、取流、播放校验、歌词、评论、相似歌曲、
-> 歌单读取与个人账号资料，
+> 歌单读写、红心、榜单、个人账号资料、手机 QQ / 微信扫码与票据续期，
 > 但不实现 `zzc` / `ag-1` 签名。
 
 ## 一、调研范围与方法
@@ -616,6 +616,9 @@ param:  { "disstid": <歌单ID>, "dirid": 0, "num": 10, "page": 1 }
 - “我喜欢”：`disstid=0&dirid=201`，登录态补 `enc_host_uin`；
 - 按 `song_begin/song_num` 循环，默认每页 100，直到 `hasmore=0` 或达到总数；
 - 对外 `Playlist.playlist_id`：普通歌单用 `tid`，“我喜欢”固定为 `201`。
+- 写操作不能直接使用公开 `tid`：先通过 `GetPlaylistByUin` 或
+  `CgiGetDiss.dirinfo.dirid` 解析内部 `dirId`，解析不到时回退旧版
+  `fcg_ucc_getcdinfo_byids_cp.fcg`，仍失败则明确报错。
 
 ### 3.8 榜单
 
@@ -639,6 +642,14 @@ https://c.y.qq.com/v8/fcg-bin/fcg_myqq_toplist.fcg
 - `topId` 是数字；
 - `offset` / `num` 分页；
 - 不要使用已废弃的 `/top/list` 思维套 QQ 接口。
+
+本仓库实现：
+
+- `GetAll` 取榜单分类，`GetDetail` 取榜单曲目；
+- 对外 ID 固定为 `top:<topId>`，例如 `top:26`；
+- 榜单可读、可加入播放队列，但拒绝编辑、删除、加删曲目和收藏等写操作；
+- `playlist toplist -p qq`、`playlist show -p qq top:26` 与
+  `playlist tracks -p qq top:26` 共用普通歌单的详情与曲目渲染。
 
 ### 3.9 专辑与歌手
 
@@ -717,11 +728,18 @@ module: music.globalComment.CommentWriteServer
 method: AddComment
 ```
 
+`CommentWriteServer/AddComment` 走签名写通道，本项目不实现 `zzc` / `ag-1`；
+实际写操作使用上面的旧版 H5 GET。
+
 要点：
 
 - 旧 H5 路由的 `topid` 必须是数字 `songId`，不是 `songmid`；
 - `biztype`：`1` 歌曲、`2` 专辑、`3` 歌单、`4` 榜单、`5` MV；
-- 写评论需要登录态，且可能触发签名/风控；
+- 发评论：`fcg_global_comment_h5.fcg`，`cmd=1`、`reqtype=2`、`biztype=1`、
+  `topid=<数字 song_id>`、`content=<正文>`，返回 `newcommentid`；
+- 删除评论：同端点 `cmd=3`、`commentid=<评论 ID>`；
+- 点赞 / 取消赞：`fcg_global_comment_praise_h5.fcg`，`cmd=1` / `2`；
+- 写评论需要登录态；旧 H5 路由不需要 `zzc` / `ag-1` 签名，`code=1000` 按未登录处理；
 - 评论属于 UGC，官方 OpenAPI 不覆盖。
 
 ### 3.12 登录凭据与设备标识
@@ -736,6 +754,11 @@ method: AddComment
 | `tmeLoginType` | 登录方式标识 |
 | `guid` | 设备标识 |
 | `authst` | 部分取流/写接口的播放或登录票据 |
+| `musicid` / `str_musicid` | 微信登录的数字账号标识；续期时优先 |
+| `openid` / `unionid` | 微信/联合登录身份 |
+| `refresh_token` / `refresh_key` | 微信续期材料 |
+| `access_token` | 联合登录访问令牌 |
+| `expired_at` | 上游返回的票据过期时间 |
 
 `g_tk` 由 `skey` 计算：`hash33(skey, 5381) & 0x7FFFFFFF`。匿名请求常用 `g_tk=5381`。
 
@@ -744,7 +767,8 @@ method: AddComment
 - 不进日志、不进埋点、不进错误信息；
 - 不写入公开文档或测试快照；
 - 多账号必须隔离存储；
-- 过期后降级到匿名，只播非 VIP 曲目。
+- 过期后先尝试续期一次；失败则明确要求重新登录或重新导入 Cookie，
+  不静默切换到其他账号，也不把失败伪装成匿名成功。
 
 ### 3.13 个人账号
 
@@ -803,6 +827,7 @@ param:  { "HostUin": "<euin>", "From": 0, "Size": 10 }
 | 320k 静默降级 | 请求 320k 可能返回 128k，按实际前缀渲染 |
 | `media_mid` | 有值时文件名规则变化，不能只拼 songmid |
 | 授权链空 Cookie | `check_sig` 后续跳转可能下发同名空值（如 `p_skey=`），不能覆盖已签发的有效票据 |
+| 网页 Cookie 换票字段 | 浏览器常导出 `psrf_qqrefresh_token` 等 `psrf_qq*` 别名；不映射会漏掉 refresh token，`QQLogin` 续期返回 `10006` |
 | 数字 ID 与 MID 混用 | 评论、相似歌曲、写歌单要数字 `songId`；详情、取流要 `songmid` |
 | `topid` 类型 | 传 `songmid` 会返回空，必须数字 ID |
 | 歌单只返回一页 | 全量要翻页，不能假定一次拿完 |
@@ -811,6 +836,114 @@ param:  { "HostUin": "<euin>", "From": 0, "Size": 10 }
 | 推荐卡片的日期 | 每日推荐按上海日期失效，跨日要重新取 |
 | 凭据字段多 | 微信/联合登录还有 `wxuin`、`euin`、`tmeLoginType` |
 | 签名随版本变化 | `zzc`/`ag-1` 一变，旧实现大面积失效 |
+
+### 3.16 歌单写操作、红心与票据续期
+
+【社区】歌单基础信息写入：
+
+```text
+module: music.musicasset.PlaylistBaseWrite
+method: AddPlaylist / EditPlaylist / DelPlaylist
+
+module: music.musicasset.PlaylistDetailWrite
+method: AddSonglist / DelSonglist
+param:  { "dirId": <内部目录ID>, "tid": <公开歌单ID>, "v_songInfo": [{ "songId": 123, "songType": 0 }] }
+
+module: music.musicasset.SongFavRead
+method: IsSongFanByMid
+param:  { "v_songMid": ["<songmid>"] }
+```
+
+要点：
+
+- 写歌单必须使用 `dirId`，公开 `tid` 只用于读取和展示；
+- `dirNewtaglist` 是逗号分隔的数字标签 ID，不是中文标签名；
+- 编辑时使用 `mask=95`，并保留原描述、封面、隐私与已知标签，避免只改一个字段
+  时把其他元数据清零；
+- 加删曲目要先把 `songmid` 通过详情接口转成数字 `songId` 与 `songType`；
+- `80092` 表示歌曲已存在/不存在，按幂等处理；
+- “我喜欢”固定 `dirId=201`；红心写入后必须重新查询 `m_fan`，状态未变化不能
+  报成功；
+- 收藏他人歌单走旧版 `fcg_qm_order_diss.fcg`，`optype=1` 收藏、`2` 取消。
+
+【社区】票据续期：
+
+```text
+QQ 网页扫码:
+  module: QQConnectLogin.LoginServer
+  method: QQLogin
+  param:  { "expired_in": 7776000, "musicid": "<uin>", "musickey": "<旧票据>" }
+
+微信 / 移动端:
+  module: music.login.LoginServer
+  method: Login
+  param:  { "str_musicid": "...", "refresh_token": "...", "refresh_key": "...", "musickey": "<旧票据>" }
+```
+
+- 登录业务码 `11106/11107/11108/11109`、`301/1000/104400/104401` 等按
+  `Unauthorized` 处理；
+- 请求失败时在单飞锁内刷新一次票据，再重试原请求一次；并发请求只刷新一次；
+- 新票据必须真的变化才算成功；续期材料同时可能出现在 JSON 与 `Set-Cookie`；
+- 刷新成功后写回 `0600` 会话文件并替换内存中的共享 `QqAuth`；失败返回原始
+  `Unauthorized`，不回退 mock。
+
+### 3.17 MV 详情与播放
+
+【社区】详情使用：
+
+```text
+module: video.VideoDataServer
+method: get_video_info_batch
+param:  { "vidlist": ["<vid>"], "required": [...] }
+```
+
+响应 `mvinfo.data` 以 `vid` 为键。实测字段包含 `name`、`cover_pic`、
+`duration`（秒）、`singers[]`、`desc`、`playcnt`、`pubdate`（Unix 秒）。
+数字 `sid` 不是统一模型的主键，不能拿它替代 `vid`。
+
+播放使用：
+
+```text
+module: gosrf.Stream.MvUrlProxy
+method: GetMvUrls
+param:  { "vids": ["<vid>"], "request_typet": 10001, "addrtype": 3, "format": 264 }
+```
+
+响应 `getMvUrl.data[vid].mp4[]` 每档带 `filetype/code/fileSize/expire` 与
+`freeflow_url[]/url[]`。实测 `freeflow_url` 是可直接请求的完整 HTTPS mp4；
+`url[]` 可能只是 `https://host/` 形式的 CDN 基址。只保留 `code=0` 且能取到
+完整地址的档位；`filetype` 10/20/30/40/50/60 分别映射
+360/480/720/1080/1440/2160。未登录时 1080/2160 常见单档 `code=1000`，
+应返回需登录，不能伪造高清晰度地址。
+
+### 3.18 长音频 / 播客
+
+【社区】列表：
+
+```text
+module: music.longRadio.recommend
+method: getRadioList
+param:  { "pos": 6 }
+```
+
+响应 `req_0.data.radioList[]` 的字段包括 `id`、`title`、`subtitle`、`cover`、
+`cnt`、`jumptype=10025` 与 `miscellany.anchor/recommend`。`cnt` 是播放量，
+不是节目数，不能映射成 `program_count`。
+
+节目不需要 `getPodcastIntro`；实测长音频 ID 就是专辑 ID：
+
+```text
+module: music.musichallAlbum.AlbumInfoServer
+method: GetAlbumDetail
+param:  { "albumId": <长音频ID> }        # 或 albumMid
+
+module: music.musichallAlbum.AlbumSongList
+method: GetAlbumSongList
+param:  { "albumMid": "<专辑mid>", "begin": 0, "num": 5 }
+```
+
+`GetChannelPageV2` 需要 App 签名信封，匿名请求返回 `500031`，本项目不使用。
+长音频 ID 与 `pf.radiosvr` 的音乐电台 ID 是两套体系，不能互传。
 
 ---
 
@@ -826,17 +959,21 @@ param:  { "HostUin": "<euin>", "From": 0, "Size": 10 }
 | 搜索歌词 | 独立 `fcg_lyric_search.fcg` | 旧族 `t=7` / 新族 `7` | live 已实现；走 `SearchCgiService + search_type=7`，返回带片段 |
 | 歌曲详情 | `get_song_info_batch.fcg` | `pf_song_detail_svr/get_song_detail_yqq` | live 已实现 |
 | 播放地址 | `get_song_info_batch.fcg` 的 `song_play_url_*` | `vkey.GetVkeyServer/CgiGetVkey` | live 已实现，含 Range 校验 |
+| MV 详情 | `fcg_music_custom_get_mv_info.fcg` | `video.VideoDataServer/get_video_info_batch` | live 已实现；`vid` 为主键 |
+| MV 播放 | 无对等公开入口 | `gosrf.Stream.MvUrlProxy/GetMvUrls` | live 已实现；`getMvUrl` 业务块，`request_typet=10001`，`freeflow_url` 优先 |
 | 歌词 | `get_lyric.fcg`（LRC） | `PlayLyricInfo/GetPlayLyricInfo` | live 已实现（LRC，`crypt=0`） |
-| 歌单 | `oper_songlist` / `get_songlist_detail` | `music.srfDissInfo.DissInfo/CgiGetDiss` | live 已实现（只读，自动翻页） |
-| 榜单 | `get_toplist` / `get_toplist_info` | `music.musicToplist.Toplist` | 骨架 |
+| 歌单 | `oper_songlist` / `get_songlist_detail` | `music.srfDissInfo.DissInfo/CgiGetDiss` + `PlaylistBaseWrite` / `PlaylistDetailWrite` | live 已实现（读取自动翻页；写操作需登录） |
+| 歌单红心 | 无统一公开入口 | `SongFavRead/IsSongFanByMid` + `dirId=201` | live 已实现（写后读回） |
+| 榜单 | `get_toplist` / `get_toplist_info` | `music.musicToplist.Toplist` | live 已实现（`top:<topId>`） |
 | 专辑 | `get_album_detail.fcg` / `get_album_song_list.fcg` | `AlbumInfoServer/GetAlbumDetail` + `AlbumSongList/GetAlbumSongList` | live 已实现（分页曲目） |
 | 歌手 | `get_singer_info.fcg` | `SingerInfoInter/GetSingerDetail` + `GetSingerSongList` + `AlbumListServer/GetAlbumList` | live 已实现（资料/热门歌曲/专辑/简介） |
 | 推荐 | `rc_songs` / `individual_radio` | `RecommendFeed` / `TrackRelationServer` | 每日推荐、私人 FM、推荐歌单与相似歌曲已实现 |
 | 歌单广场 | `oper_songlist_square` | `PlaylistSquare/GetRecommendFeed` | live 已实现（推荐流，无分类/排序参数） |
-| 电台 | `get_radio_list` / `get_radio_songlist` | `pf.radiosvr` | live 已实现（音乐电台，不含长音频/播客） |
+| 电台 | `get_radio_list` / `get_radio_songlist` | `pf.radiosvr` | live 已实现（音乐电台） |
+| 长音频 / 播客 | 长音频专辑 | `music.longRadio.recommend/getRadioList` + 专辑接口 | live 已实现（长音频 ID 即专辑 ID） |
 | 搜索建议 / 热搜 | 无统一官方入口 | `SmartBoxCgi` / `HotkeyService` | live 已实现 |
-| 评论 | 不提供 | `fcg_global_comment_h5.fcg` / `music.globalComment.*` | live 已实现（只读，热门/最新） |
-| 登录 | `login_type=6` 扫码授权 | Cookie + `qm_keyst` / `skey` | 扫码登录与浏览器 Cookie 导入已实现；微信/联合登录仍为规划中 |
+| 评论 | 不提供 | `music.globalComment.*` + 旧 H5 `fcg_global_comment_h5.fcg` / `fcg_global_comment_praise_h5.fcg` | live 已实现（热门/最新读取；发表/删除/点赞走旧 H5） |
+| 登录 | `login_type=6` 扫码授权 | Cookie + `qm_keyst` / `skey`；微信 OpenWeChat 授权 | 手机 QQ 扫码、微信扫码、Cookie 导入与票据续期已实现 |
 
 ---
 
@@ -850,8 +987,11 @@ param:  { "HostUin": "<euin>", "From": 0, "Size": 10 }
 - 已实现：搜索、歌曲详情、vkey 取流、登录检查、Range 播放校验、LRC 歌词、
   热门/最新评论、相似歌曲、扫码登录、歌单读取、个人账号与会员统计、
   歌单广场、每日推荐、私人 FM、音乐电台、搜索建议、热搜、歌词检索、
-  专辑详情与曲目、歌手详情/热门歌曲/专辑/简介；
-- 仍是骨架：榜单、歌单写操作、长音频/播客等。
+  专辑详情与曲目、歌手详情/热门歌曲/专辑/简介、MV 详情与播放、榜单、歌单写操作、
+  红心喜欢/取消喜欢、微信扫码登录与票据自动续期、长音频/播客、评论写操作；
+- 歌单迁移由 `music-service::migrate` 实现，CLI `music migrate` 默认 dry-run，
+  `--execute` 才创建目标歌单并写入；
+- 仍未在真实账号上验证评论写操作与迁移写入；离线测试只使用 wiremock。
 
 ### 5.2 本阶段已修正的偏差
 
@@ -901,7 +1041,8 @@ param:  { "HostUin": "<euin>", "From": 0, "Size": 10 }
 9. **歌词**：`PlayLyricInfo/GetPlayLyricInfo`，固定 `crypt=0` 取明文/Base64 LRC，
    解析主歌词、翻译与罗马音；`qrc=0`，不实现 QRC 逐字歌词。
 10. **评论**：`music.globalComment.CommentRead` 的 `GetHotCommentList` /
-    `GetNewCommentList`，用数字 `song_id` 作 `BizId`，只读展示。
+    `GetNewCommentList`，用数字 `song_id` 作 `BizId`；写操作走旧版 H5
+    `fcg_global_comment_h5.fcg` / `fcg_global_comment_praise_h5.fcg`。
 11. **相似歌曲**：`TrackRelationServer/GetSimilarSongs`，用数字 `song_id` 作种子，
     递归解析 `vecSong` / `vecSongNew` 中的曲目。
 12. **歌单读取**：`CgiGetDiss` 按 `song_begin/song_num` 自动翻页，
@@ -914,8 +1055,10 @@ param:  { "HostUin": "<euin>", "From": 0, "Size": 10 }
     再用 `CgiGetDiss` 读取歌单曲目；未登录明确返回 `Unauthorized`。
 16. **私人 FM**：`music.radioProxy.MbTrackRadioSvr/get_radio_track`，
     `data.tracks[]` 映射为 `Track`；未登录明确返回 `Unauthorized`。
-17. **音乐电台**：`pf.radiosvr/GetRadiolist` 展平分组，
-    `GetRadiosonglist` 取 `track_list[]`；不复用长音频/播客 ID。
+17. **音乐电台 / 长音频**：`pf.radiosvr/GetRadiolist` 展平分组，
+    `GetRadiosonglist` 取 `track_list[]`；长音频列表走
+    `music.longRadio.recommend/getRadioList`（`pos=6`），节目把长音频 ID 当专辑 ID
+    复用 `AlbumInfoServer/GetAlbumDetail` 与 `AlbumSongList/GetAlbumSongList`。
 18. **搜索建议 / 热搜**：`SmartBoxCgi/GetSmartBoxResult` 取 `hint` 去重，
     `HotkeyService/GetHotkeyForQQMusicMobile` 取 `vec_hotkey[].query`。
 19. **歌词检索**：`SearchCgiService/DoSearchForQQMusicDesktop`，
@@ -927,12 +1070,33 @@ param:  { "HostUin": "<euin>", "From": 0, "Size": 10 }
     `GetSingerSongList`（`order=1`）取热门歌曲，
     `AlbumListServer/GetAlbumList`（`order=1`）取热门专辑；
     简介与别名走旧版 `fcg_get_singer_desc.fcg` XML，失败时只降级简介，不丢主详情。
+22. **榜单**：`music.musicToplist.Toplist/GetAll` 与 `GetDetail`，对外 ID
+    `top:<topId>`；榜单可读、可加入队列，但拒绝写操作。
+23. **歌单写操作**：新建 / 改名 / 描述 / 标签 / 加删曲目 / 删除 / 收藏他人歌单；
+    公开 `tid` 先解析成内部 `dirId`，加删曲目先把 `songmid` 转成数字
+    `songId + songType`；`80092` 按幂等处理。
+24. **红心**：`SongFavRead/IsSongFanByMid` 读状态，写入复用 `dirId=201`；
+    写入后读回确认，状态未变化明确报 `BadResponse`。
+25. **微信登录**：OpenWeChat 授权页 + 二维码长轮询，`music.login.LoginServer/Login`
+    换票；优先使用 `str_musicid`，保存 `refresh_token/refresh_key/openid/access_token`
+    等续期材料。
+26. **票据自动续期**：登录失效码触发单飞刷新一次并重试原请求；QQ 网页与
+    微信/移动端两条路径都支持，票据未变化不算成功，失败不回退 mock。
+27. **MV 详情与播放**：详情 `video.VideoDataServer/get_video_info_batch` 以
+    `vid` 为主键，播放 `gosrf.Stream.MvUrlProxy/GetMvUrls` 固定
+    `request_typet=10001/addrtype=3/format=264`，业务块 key 为 `getMvUrl`；
+    `mp4[].filetype`
+    10/20/30/40/50/60 映射 360/480/720/1080/1440/2160，
+    `freeflow_url[]` 优先于通常只是 CDN 基址的 `url[]`。
+28. **长音频 / 播客**：`getRadioList` 的 `radioList[]` 映射标题、主播、
+    封面与推荐语；节目列表复用专辑接口。`GetChannelPageV2` 需要 App 签名信封，
+    本项目不使用。
+29. **评论写操作**：发评论/删除/点赞走旧版 H5 GET，使用 Cookie + `g_tk`，
+    正文最多 300 字；未登录在发请求前返回 `Unauthorized`，`code=1000` 同样按
+    未登录处理。离线测试只发 wiremock，不对真实账号写数据。
 
 尚未完成：
 
-- 票据过期后的自动刷新；
-- 榜单、长音频/播客；
-- 评论写操作、歌单迁移 / 收藏等写操作；
 - 真实账号下的全音质组合实测（仍属第八节待确认项）。
 
 ### 5.4 真实账号验证（2026-12-05）
@@ -949,7 +1113,8 @@ param:  { "HostUin": "<euin>", "From": 0, "Size": 10 }
 - 歌单：公开歌单 `1169459379` 详情 154 首，按 100 + 54 两页取全；
   `tracks --limit 3` 返回前三首；“我喜欢”以 `201` 为 ID，详情返回 4 首。
 - 个人账号：`music account qq` 返回昵称、VIP、歌单数 1、“我喜欢”4 首、关注歌手 0。
-- 歌单写操作未接入：`create` 等命令对 QQ 明确报错，不会假装成功。
+- 歌单写操作本轮只做 wiremock 离线验证，未对真实账号执行创建、改名、加删曲目
+  或红心写入，避免误改用户数据；真实写操作需要用户用自己账号逐项确认。
 
 ### 5.5 补齐能力真实验证（2026-12-06）
 
@@ -970,15 +1135,25 @@ param:  { "HostUin": "<euin>", "From": 0, "Size": 10 }
   `2003-07-31`、公司「杰威尔音乐有限公司」与完整简介。
 - 歌手详情：`artist 周杰伦 -p qq --songs 5 --albums 3` 返回别名
   「Jay Chou / 周董」、1012 首歌曲、43 张专辑，以及热门歌曲与专辑列表。
+- MV：匿名 `get_video_info_batch` 返回标题、歌手、封面、时长、简介、播放量与
+  发布时间；`gosrf.Stream.MvUrlProxy/GetMvUrls` 返回 360/480/720 可用档，
+  1080/2160 在未登录时返回单档 `code=1000`，映射为匿名需登录，不伪造高档直链。
+- 长音频 / 播客：`radio long-audio -p qq -l 3` 返回真实播客列表；
+  `radio long-audio-tracks 17314215 -p qq -l 3` 返回 3 期节目，长音频 ID
+  直接作为专辑 ID 使用。
+- 评论写操作：发评论/删除/点赞只做 wiremock 覆盖，未对真实账号执行写操作。
 - 未登录保护：每日推荐与私人 FM 在无 Cookie 时返回 `Unauthorized`，
   不返回伪造空推荐；歌单广场、搜索建议、热搜、歌词检索匿名可用。
+- 本轮新增能力只用 wiremock 验证：榜单读取、歌单写操作、红心读回、收藏/取消
+  收藏、微信扫码换票、票据续期重试、评论发表/删除/点赞；没有对真实账号执行
+  写操作。
 
 ### 5.6 本项目不做什么
 
 - 不实现官方 OpenAPI 签名，也不保存 `app_key`；
 - 不实现 `zza` / `zzb` / `zzc` 或 `ag-1`；
 - 不实现 QRC 解密；
-- 不实现评论写操作；
+- 评论写操作只走旧版 H5，不实现需要 `zzc` / `ag-1` 的写路由；
 - 不做账号池、共享会员、音频转存或对外提供播放服务；
 - 不在骨架文件里写“看起来能用”的假实现。
 

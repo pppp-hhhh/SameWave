@@ -1,6 +1,6 @@
 # 酷狗音乐接口调研
 
-> 调研日期：2026-12-05
+> 调研日期：2026-12-05；概念版补充：2026-12-06
 >
 > 本文只记录接口事实、适配边界与仓库差异，不记录签名算法、密钥、盐值、设备指纹生成方式或任何绕过风控的实现。
 > 项目默认已接入网易云网页版、酷狗公开接口与 QQ 社区 Web。酷狗默认使用
@@ -16,7 +16,10 @@
 |---|---|---|
 | 酷狗开放平台 `open.kugou.com` 文档中心 | 曲库开放组件、H5 播放器、酷狗小程序、IoT SDK、听歌识曲的准入与接口 | 【官方】 |
 | 酷狗曲库开放计划页 `kugou.com/musiclibrary_openplan` | 产品定位、计费口径、接入形态 | 【官方】 |
+| 酷狗概念版应用宝详情页 `sj.qq.com/appdetail/com.kugou.android.lite` | 概念版产品定位、包名、版本、官方功能说明 | 【官方】 |
 | `MakcRe/KuGouMusicApi` 文档与 `module/` 源码 | 社区 Web/App 路由、参数、返回字段、已知坑 | 【社区】 |
+| `KuGouMusicApi` 的概念版模块 `privilege_lite`、`song_url*`、`discovery_cards`、`ai_free_*`、`youth_*` | 概念版身份、权益、免费听、发现页、听歌排行与云同步协议 | 【社区】 |
+| 3DM / 天极 2022 年概念版对比文章 | 早期 UI、频道/众乐、社交玩法的第三方描述（界面细节已过时） | 【第三方】 |
 | `fcmfcm1999/mygo-music-kugou` | 2026-11 仍在直接调用酷狗接口的插件实现 | 【社区】 |
 | `maotoumao/MusicFreePlugins`、`lyswhut/lx-music-desktop` | 播放器侧的音源外置模式与合规变化 | 【社区】 |
 | 本仓库 `crates/music-adapter/src/kugou/` | 当前酷狗适配层实际使用的接口 | 【仓库】 |
@@ -59,6 +62,11 @@ curl -L 'https://open.kugou.com/docs/mini-app/api/_sidebar.md'
    付费/会员曲明确返回需账号。社区网关作为可选签名模式保留，匿名设备下可能被
    SSA 拦截。歌单读写、详情、MV、评论、榜单、推荐、电台、搜索建议、账号扩展
    与扩展登录均已接入；新增接口目前以离线 fixture 验证为主。
+8. **概念版是独立客户端，不是标准版换皮。** 它有独立的包名、appid、clientver、
+   搜索版本、取流页面参数、签名材料和 token；官方定位是“免费听歌产品”，
+   但免费听主要覆盖标准音质，320/无损仍受概念版 VIP 限制，蝰蛇档位还需要
+   超级 VIP。本仓库已有 `Edition::Lite` 的部分身份切换，但尚未打通完整的
+   概念版登录、签名、会话隔离和音质降级链路。
 
 ---
 
@@ -362,7 +370,8 @@ token, userid, vip_token, vip_type
 - 概念版搜索会带不同的 `clientver`；
 - 概念版有单独的会员与免费听逻辑。
 
-本文不记录两套客户端的 appid、盐值、签名串或设备指纹生成方式。
+包名、appid、clientver/versionCode 与页面参数属于客户端协议常量，下文按需
+记录；盐值、签名串、密钥和设备指纹生成方式不记录。
 
 ### 3.4 搜索
 
@@ -620,6 +629,171 @@ params: global_collection_id, begin_idx, pagesize, plat=1, type=1, mode=1
 后者不调用服务端吊销，
 只清除本机凭据。微信扫码需要外部注入 `KUGOU_WX_APPID` / `KUGOU_WX_SECRET`；
 QQ 授权仍标记为 `Planned`。
+
+### 3.11 概念版（lite / youth）
+
+#### 产品定位
+
+| 事实 | 内容 | 标记 |
+|---|---|---|
+| 包名 / 版本 | `com.kugou.android.lite`；应用宝 2026-11-24 的版本为 `5.3.3` | 【官方】 |
+| 官方定位 | 腾讯音乐旗下「免费听歌产品」；天天签到领会员；强调玻璃拟态 UI 与一起听/打卡/自习室/众乐房 | 【官方】 |
+| 免费听的含义 | 官方宣传「免费 VIP 听歌」；社区协议显示免费听主要覆盖 128k 标准音质，320/无损仍要概念版 VIP | 【官方】【社区】 |
+| 早期第三方描述 | 无广告、拟物/拟态 UI、频道与众乐，账号数据与标准版共用；界面细节已过时 | 【第三方】 |
+| 与标准版关系 | 独立客户端，不是换皮；同一酷狗账号可登录两版，但 appid、clientver、token 与部分云接口按客户端隔离 | 【社区】 |
+
+概念版不是「标准版加一个皮肤」。它的发现页、AI 免费听、听歌排行、听歌历史
+云同步和会员结构都有独立的 `youth` / `concepts` 端点族；免费听也只是标准
+音质层面的免费，不是所有音质和会员权益都免费。
+
+#### 客户端身份
+
+| 参数 | 标准版 | 概念版 | 说明 |
+|---|---|---|---|
+| appid | `1005` | `3116` | 二维码 key 仍用登录 appid `1001`；轮询用平台 appid |
+| clientver | `20489` | `11440` | 概念版发现页/AI 抓包版本（versionCode `11621`）用 `11621` |
+| 搜索 clientver | 默认 | `201` | 概念版搜索单独覆盖 |
+| 取流 `page_id` | `151369488` | `967177915` | `/v5/url` |
+| 取流 `pid` | `2` | `411` | |
+| 取流 `ppage_id` | `463467626,350369493,788954147` | `356753938,823673182,967485191` | |
+| 取流 clientver | `11430` | `11430` | Auth 链的 `song_auth` / `tracker/v5/url` 用 `11561` |
+
+这些是客户端协议常量，不是密钥。签名盐、AES/RSA 私钥材料、设备指纹生成
+方式不在本文记录，也不应写进代码或测试。
+
+#### 登录与会话
+
+二维码登录与标准版共用同一套三步流程，但有两处关键差异：
+
+1. `/v2/qrcode` 生成 key 时仍用登录 `appid=1001`、`type=1`、`plat=4`；
+   二维码内容为 `https://h5.kugou.com/apps/loginQRCode/html/index.html?qrcode=<key>`。
+2. `/v2/get_userinfo_qrcode` 轮询必须用平台 appid：标准版 `1005`，概念版
+   `3116`；`srcappid=2919`。用 `1001` 轮询会拿到无法读取云歌单的 token。
+
+概念版的 token 刷新 `/v5/login_by_token` 与标准版也不是同一套请求体：
+
+- `p3` 加密 `clienttime + token`；
+- 概念版额外带 `t1`、`t2`、`dev`；`t1`/`t2` 是设备与时间信息的 AES 密文，
+  `dev` 是设备标识；
+- `t1`、`t2`、`p3` 使用概念版自己的 AES 材料，不能用标准版材料替代；
+- 这些材料只从配置或环境注入，不落盘明文、不进日志、不进测试。
+
+同一账号的收藏、歌单等资产属于同一酷狗账号，但 token 按客户端签发。
+不要把一个版本拿到的 token 直接用于另一个版本的云接口；概念版接口应使用
+概念版 appid 登录/刷新得到的会话。
+
+**会员是否共用**：账号数据互通，但 VIP 权益不互通。标准版 VIP 记在主站
+`main_vip`，概念版 VIP 记在 `busi_vip[]`（`busi_type=concept`，`product_type`
+为 `svip` / `tvip` / `wvip`）。普通/豪华标准版 VIP 不会自动转成概念版 VIP；
+概念版签到或活动领到的 VIP 也不等于标准版 VIP。只有套餐或活动明确同时赠送
+两端时，账号才会同时拥有两种权益。主站超级 VIP 在概念版的部分音质判断中会
+按 `vip_type=6` 识别（例如蝰蛇三档），但这是跨端识别，不等于普通标准版 VIP
+通用，也不等于自动获得概念版 VIP 的全部权益。注意概念版的 `product_type=svip`
+是「概念版主会员」，与主站 `vip_type=6` 的「超级 VIP」不是同一个概念；
+`tvip` 是随概念版 `svip` 附赠的副会员，也不是标准版 VIP。
+
+| 会员 | 归属与字段 | 主要权益 | 在概念版中的表现 |
+|---|---|---|---|
+| 豪华 VIP | 主站 `main_vip`；常见 `user_type=13`（普通/豪华档），年费另看 `user_y_type` | 标准版付费会员权益，通常覆盖高品质/无损，具体以主站会员页为准 | 不自动等于概念版 VIP；概念版 320/无损仍看 `busi_vip` 的 concept 记录 |
+| 超级 VIP | 主站 `main_vip` 高档；`vip_type=6`，`su_vip_list[]` 为有效段 | 蝰蛇母带/超清/全景声等 `suvip` 档 | 概念版会按 `vip_type=6` 识别这部分；不等于自动拥有概念版 VIP 的全部权益 |
+| 概念版 VIP | 概念版 `busi_vip`，`busi_type=concept`，`product_type=svip` | 概念版 320/无损；128 免费听另算 | 不能解锁蝰蛇三档；也不等于标准版 VIP |
+
+`tvip` 是概念版 `svip` 附赠的副会员，`wvip` 是随心畅听包；两者都不是标准版
+豪华/超级 VIP。`product_type=svip` 里的 `svip` 是概念版主会员，不要和主站
+`vip_type=6` 的超级 VIP 混用。
+
+#### 免费听与会员
+
+权益接口按「音质」返回 `relate_goods`，每个音质一条记录：
+
+| 字段 | 含义 |
+|---|---|
+| `level` | `1`/`2`=128（OGG/MP3）、`4`=320、`5`=FLAC、`6`=Hi-Res、`7`=DSD；蝰蛇等特殊档位为 `0` |
+| `privilege` | `0` 免费；非 `0` 表示需要会员/付费（付费曲常见 `10`） |
+| `status` | `1` 可播，`0` 不可播 |
+| `pay_type` | 付费类型；`3` 常见于付费曲 |
+| `fail_process` | 上游失败原因码 |
+
+概念版的免费听规则：
+
+| 档位 | 匿名 / 非会员 | 概念版 VIP | 超级 VIP |
+|---|---|---|---|
+| 128k 标准音质 | 付费/会员曲也可取 128k「免费听」 | 可 | 可 |
+| 320k 高品质 | 免费歌曲可；付费/会员曲不可 | 可 | 可 |
+| FLAC / Hi-Res | 免费歌曲可；付费/会员曲不可 | 可 | 可 |
+| `viper_tape` / `viper_clear` / `viper_atmos` | 不可 | 不可 | 可 |
+| DSD / `super` | 视资源与账号权益 | 视资源与账号权益 | 视资源与账号权益 |
+
+注意：
+
+- 「免费听」拿到的是 128k 标准音质，不能据此推断 320/无损也可播；
+- 概念版 128k/320k 的实际播放资源常是 OGG，hash 在
+  `trans_param.ogg_128_hash` / `ogg_320_hash`，请求带 `need_ogg=1`；
+- 实际音质以响应 `ext` / `bitrate` 为准，不能把请求档位直接写回结果；
+- 概念版 VIP、标准版 VIP、电视 VIP 与超级 VIP 不是同一权益集合；
+- 官方「签到领会员」是产品运营权益，不等于可以绕过付费或设备验证。
+
+#### 概念版端点族
+
+| 能力 | 方法 | 端点 | `x-router` / 域名 | 备注 |
+|---|---|---|---|---|
+| 权益查询 | POST | `/v2/get_res_privilege/lite` | `media.store.kugou.com` | 返回每个音质的 `relate_goods` |
+| 普通取流 | GET | `/v5/url` | `trackercdn.kugou.com` | 概念版 `page_id=967177915`、`pid=411` |
+| 取 Auth | GET | `/v1/user_verify` | `trackercdngz.kugou.com` | 登录后取用户级 `auth` |
+| 音乐授权 | GET | `/v1/authorization` | `trackercdngz.kugou.com` | 用 `auth` 换 `auth`/`open_time` |
+| Auth 取流 | GET | `/tracker/v5/url` | `gateway.kugou.com` | 带 `need_ogg=1`，用于免费听/AI 曲目 |
+| 发现页批量卡片 | POST | `/card/v1/pxy/youth_recommend`、`/card/v1/pxy/listen` | `gateway.kugou.com` | 首次最多 3 张，后续按 `listen` 补拉 |
+| 发现页单卡片 | POST/GET | `/youth/v1/song/single_card_recommend` 等 | `gateway.kugou.com` | 卡片 `3001`–`3107` |
+| AI 免费听 | GET/POST | `/concepts/v1/ai/recommend_song`、`/concepts/v1/ai/free_tab_config` | `gateway.kugou.com` | 游客可调用；列表不含播放地址 |
+| AI 免费听场景 | POST | `/concepts/v1/scene/concept_scene_song` | `gateway.kugou.com` | 场景标识用数字 `tagid` |
+| AI 免费听 Radio | POST | `/persnfm.service/v2/personal_recommend` | `gateway.kugou.com` | 红心/小众 Radio，复用私人 FM |
+| 听歌排行 | POST | `https://listenservice.kugou.com/v3/get_list` | — | 需要登录；周榜 `list_type=0`、总榜 `1`；`body.p` 为 RSA 密文 |
+| 听歌总数 | POST | `https://listenservice.kugou.com/v3/get_listen_total` | — | 需要登录；返回总次数与三张封面 |
+| 听歌历史云同步 | GET/POST | `/playhistory/youth/v1/get_songs`、`/upload_songs` | `gateway.kugou.com` | 需要登录；与旧 `/playhistory/v1/get_songs` 不同 |
+| 概念版会员 | GET | `https://kugouvip.kugou.com/v1/get_union_vip` | — | `busi_type=concept` |
+| 批量会员结构 | POST | `/kugouvip/v1/batch_union_vipinfo` | `gateway.kugou.com` | 含 `svip_level` / `svip_score` |
+| 首页刷歌 | POST | `/homediscoverrec/v1/client/home_discover_rec` | `gateway.kugou.com` | 该路由使用 `clientver=20809`；低于版本阈值会静默返回空列表，必须覆盖概念版 `11440` |
+
+发现页卡片 ID 中，`3001`/`3004`/`3005`/`3006`/`3007`/`3014`/`3032` 是通用
+推荐卡；`3101` 概念 er 新推、`3102` 标签推荐、`3103` 曲风盲盒、`3104` 频道
+推荐、`3105` 长音频、`3106` 概念实验室、`3107` AI 免费听是概念版专属。
+`3104` 需要登录态，匿名会返回 `error_code=51002`。
+
+#### 本仓库现状
+
+`Edition::Lite` 已经完成身份层切换，但还不是完整的概念版支持：
+
+| 能力 | 状态 | 位置 |
+|---|---|---|
+| `KUGOU_EDITION=lite` / `concept` / `youth` | **已接入** | `live/config.rs` |
+| 概念版 appid / clientver / page_id / pid / ppage_id | **已接入** | `live/config.rs` |
+| 概念版搜索 `clientver=201` | **已接入** | `live/config.rs` |
+| 二维码轮询使用平台 appid `3116` | **已接入** | `live/login.rs` |
+| 128k 付费曲按免费听判为可播 | **部分接入**；仅 `status=1` 的 128k 付费条目；`status=0` 仍判需账号 | `live/map.rs` |
+| `39901` 会员/付费拦截 | **已映射** | `live/client.rs` |
+| 概念版独立签名盐 / `youth`/`concepts` 签名上下文 | **未建模**；仍用单一 `KUGOU_SIGN_SALT` 网关材料 | `live/config.rs`、`live/client.rs` |
+| 概念版 token 刷新 `t1`/`t2`/`dev` | **未接**；刷新体仍发送 `t1=0`、`t2=0`，且不带 `dev` | `live/login.rs` |
+| 概念版 OGG 资源与 Auth 取流链 | **未接**；仍走普通 `/v5/url` | `live/load.rs` |
+| 超级 VIP / 蝰蛇档位细分 | **未建模**；只按统一 VIP 字段处理 | `live/config.rs`、`live/map.rs` |
+| 发现页卡片 / AI 免费听 / 场景 Radio | **未接** | — |
+| 概念版听歌排行 / 历史云同步 | **未接**；仍用标准版历史接口 | `live/user.rs` |
+| 概念版专属 fixture | **未接**；现有测试以标准版为主 | `live/tests.rs` |
+
+因此当前只能用 `KUGOU_EDITION=lite` 验证「概念版身份、公开接口、二维码登录
+以及部分 128k 免费听判断」这一层；不能宣称概念版 VIP 取流、AI 免费听或
+概念版云同步已经打通。真实签名网关是否返回概念版数据也尚未单独复测，公开
+接口回退可能掩盖签名失败。
+
+若继续实现，建议顺序是：
+
+1. 概念版登录态与会话隔离（`t1`/`t2`/`dev`、独立 AES 材料）；
+2. OGG 资源选择与 `/v1/authorization` → `/tracker/v5/url` Auth 链；
+3. 超级 VIP / 蝰蛇档位与 128k 免费听的准确可播性；
+4. 发现页卡片、AI 免费听、概念版排行/历史；
+5. 用固定响应 fixture 覆盖以上分支，再做真实账号复测。
+
+合规边界不变：只使用用户自己的账号，不绕过 SSA、设备验证或付费；不把
+免费听解释成破解会员；签名材料只从环境变量或系统钥匙串读取。
 
 ---
 
@@ -934,6 +1108,9 @@ token 实测在第一步返回 `35005`，未能取得用户级 `auth`。因此�
 ### 官方
 
 - 酷狗开放平台：<https://open.kugou.com>
+- 酷狗概念版应用宝详情页：<https://sj.qq.com/appdetail/com.kugou.android.lite>
+- 酷狗概念版官方介绍页：<https://activity.kugou.com/download/v-a23b0cf0/index.html>
+- 酷狗概念版 Microsoft Store 页面：<https://apps.microsoft.com/detail/xpddrbq9dkxlr3>
 - 曲库开放组件（新）：<https://open.kugou.com/docs/open-player>
 - 曲库开放组件接入指引：<https://open.kugou.com/docs/open-player/guid.md>
 - 曲库开放组件 Android 文档：<https://open.kugou.com/docs/open-player/android-sdk.md>
@@ -951,10 +1128,19 @@ token 实测在第一步返回 `35005`，未能取得用户级 `auth`。因此�
 - `MakcRe/KuGouMusicApi`：<https://github.com/MakcRe/KuGouMusicApi>
 - 社区接口文档：<https://github.com/MakcRe/KuGouMusicApi/blob/main/docs/README.md>
 - 社区错误码表：<https://github.com/MakcRe/KuGouMusicApi/blob/main/docs/ERRORCODES.md>
+- 概念版权益模块（`privilege_lite`）：<https://github.com/MakcRe/KuGouMusicApi/blob/main/module/privilege_lite.js>
+- 概念版发现页卡片（`discovery_cards`）：<https://github.com/MakcRe/KuGouMusicApi/blob/main/util/discovery_cards.js>
+- 概念版听歌排行（`youth_listen_rank`）：<https://github.com/MakcRe/KuGouMusicApi/blob/main/module/youth_listen_rank.js>
+- 概念版听歌历史（`youth_playhistory_get`）：<https://github.com/MakcRe/KuGouMusicApi/blob/main/module/youth_playhistory_get.js>
 - `fcmfcm1999/mygo-music-kugou`：<https://github.com/fcmfcm1999/mygo-music-kugou>
 - `maotoumao/MusicFreePlugins`：<https://github.com/maotoumao/MusicFreePlugins>
 - `lyswhut/lx-music-desktop`：<https://github.com/lyswhut/lx-music-desktop>
 - `MoeKoeMusic` API 文档：<https://music.moekoe.cn/api-docs.html>
+
+### 第三方
+
+- 3DM 概念版介绍：<https://app.3dmgame.com/android/294270.html>
+- 天极概念版下载页：<https://mydown.yesky.com/sjsoft/725776113.html>
 
 ### 仓库内
 

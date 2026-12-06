@@ -67,8 +67,9 @@ pub trait Platform: Send + Sync {
 | `play_url` | 取播放直链（短时效，不可缓存为长期状态） |
 
 `PlatformCapabilities` 默认全部关闭；`read_only_playlists()` 打开歌单搜索与
-“我的歌单”。网易云网页版声明全部能力，酷狗/QQ 声明只读歌单能力。TUI 用它
-统一生成入口提示和打开前预检，避免先展示功能、执行后才报 `NotImplemented`。
+“我的歌单”。网易云网页版声明全部能力；酷狗声明歌单读写与每日推荐等能力；
+QQ 声明歌单读写、红心、榜单、专辑/歌手详情与每日推荐。TUI 用它统一生成入口
+提示和打开前预检，避免先展示功能、执行后才报 `NotImplemented`。
 
 `login_methods()` 默认返回空列表，三个平台都显式声明。它把“平台”和“登录方式”
 分开：同一平台可以有二维码、Cookie 导入、手机密码、短信验证码、邮箱密码或
@@ -116,5 +117,6 @@ assert_eq!(track.key(), "netease:186016");
 
 ## 上层如何用它
 
-`music-adapter` 实现 `Platform`；`music-matcher` 消费 `Track`；`music-cli` 把三者串起来。
-任何需要「统一曲目」概念的地方，都应该用这里的 `Track` 而不是各平台原始结构。
+`music-adapter` 实现 `Platform`；`music-service` 消费 `Track` 做聚合、匹配与换源；
+`music-cli` 把它们串起来。任何需要「统一曲目」概念的地方，都应该用这里的
+`Track` 而不是各平台原始结构。

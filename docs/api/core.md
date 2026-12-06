@@ -3,7 +3,7 @@
 > 覆盖：统一领域模型（曲目、搜索、专辑/歌手/MV 详情、歌词、评论、电台、榜单、账户）与 `Platform` trait、错误、状态。
 > 代码：`crates/music-core/`
 >
-> [← API 索引](../API.md) · 相关：[music-matcher](matcher.md) · [music-adapter](adapter.md) · [music-cli](cli.md)
+> [← API 索引](../API.md) · 相关：[music-service](service.md) · [music-adapter](adapter.md) · [music-cli](cli.md)
 
 ---
 
@@ -436,6 +436,12 @@ pub trait Platform: Send + Sync {
         radio_id: &str,
         limit: usize,
     ) -> Result<Vec<Track>, PlatformError>;
+    async fn podcasts(&self, limit: usize) -> Result<Vec<Radio>, PlatformError>;
+    async fn podcast_tracks(
+        &self,
+        podcast_id: &str,
+        limit: usize,
+    ) -> Result<Vec<Track>, PlatformError>;
     async fn search_suggestions(
         &self,
         keyword: &str,
@@ -479,6 +485,8 @@ pub trait Platform: Send + Sync {
 | `recommended_playlists` | `usize`, `usize` | `Result<Vec<Playlist>, _>` | 首页推荐歌单；`offset` 作用于推荐流游标 |
 | `radios` | `usize` | `Result<Vec<Radio>, _>` | 电台列表 |
 | `radio_tracks` | `&str`, `usize` | `Result<Vec<Track>, _>` | 音乐电台曲目 |
+| `podcasts` | `usize` | `Result<Vec<Radio>, _>` | 长音频/播客列表；默认 `NotImplemented` |
+| `podcast_tracks` | `&str`, `usize` | `Result<Vec<Track>, _>` | 长音频节目；默认 `NotImplemented` |
 | `search_suggestions` | `&str`, `usize` | `Result<Vec<String>, _>` | 输入联想 |
 | `hot_searches` | `usize` | `Result<Vec<String>, _>` | 热搜词 |
 
@@ -486,11 +494,11 @@ pub trait Platform: Send + Sync {
 `lyric`、`comments`、`similar_songs`、歌单读取与推荐/电台/建议方法都有默认实现，
 因此现有平台无需为了新增能力而补空函数。当前网易云网页版实现了账号资料、喜欢列表、
 红心写操作、单曲、专辑、歌手、MV 详情与 MV 取流、歌词、评论、相似歌曲、歌单读写与
-每日推荐；QQ 社区 Web 实现了账号资料、单曲/专辑/歌手详情、歌词、评论、相似歌曲、
-只读歌单、歌单广场/榜单与推荐歌单、每日推荐、私人 FM、音乐电台、搜索建议与热搜；
+每日推荐；QQ 社区 Web 实现了账号资料、单曲/专辑/歌手详情、歌词、评论读写、相似歌曲、
+歌单读写、红心、榜单、歌单广场与推荐歌单、每日推荐、私人 FM、音乐电台、搜索建议、
+长音频播客、热搜、MV 详情与播放、手机 QQ/微信登录与票据续期；
 酷狗实现了账号资料、歌单读写、专辑/歌手/MV 详情与每日推荐等社区网关能力。
-QQ 的 MV 详情、喜欢列表与歌单写操作仍会明确返回 `NotImplemented`；酷狗的喜欢列表
-与红心写操作尚未接入，不会被伪装成空结果。
+酷狗的喜欢列表与红心写操作尚未接入，不会被伪装成空结果。
 
 ### `PlatformCapabilities`
 
@@ -517,9 +525,9 @@ impl PlatformCapabilities {
 默认实现全部为 `false`。`read_only_playlists()` 打开歌单搜索与“我的歌单”。
 实际能力：网易云网页版全部为 `true`；酷狗使用完整歌单能力并打开每日推荐，喜欢列表
 仍为 `false`；QQ 在 `read_only_playlists()` 基础上打开 `playlist_square`、
-`album_detail`、`artist_detail` 与 `daily_recommendations`，但 `toplist`、
-`playlist_write`、`mv_detail`、`liked_songs` 仍为 `false`。
-未声明的能力由 TUI 在打开前提示，而不是执行后依赖 `NotImplemented`。
+`toplist`、`playlist_write`、`liked_songs`、`liked_write`、`album_detail`、
+`artist_detail`、`mv_detail` 与 `daily_recommendations`。未声明的能力由 TUI
+在打开前提示，而不是执行后依赖 `NotImplemented`。
 
 `login_methods` 与 `capabilities` 一样由平台显式声明。CLI 的
 `--list-methods` 和 TUI 的两级登录选择器都读这份表；按 `id` 路由到真实执行器，

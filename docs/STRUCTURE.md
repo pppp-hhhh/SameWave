@@ -6,7 +6,7 @@
 
 ```
 .
-├── Cargo.toml                          workspace（8 个成员）
+├── Cargo.toml                          workspace（7 个成员）
 ├── README.md
 ├── docs/
 │   ├── API.md
@@ -73,10 +73,6 @@
     │           └── cookie.rs           ✅ Cookie 头 / cookies.txt / JSON 解析
     │           └── sign.rs             📝 签名位置说明
     │
-    ├── music-matcher/                  ✅ 完整（7 个测试）
-    │   ├── Cargo.toml
-    │   └── src/lib.rs
-    │
     ├── music-player/                   ⚠️ 部分实现
     │   ├── Cargo.toml
     │   └── src/
@@ -91,6 +87,7 @@
     │   └── src/
     │       ├── lib.rs
     │       ├── aggregate.rs            ✅ 并发聚合搜索
+    │       ├── matcher.rs              ✅ 同一首歌匹配 / 打分 / 换源文案
     │       ├── switch.rs               ✅ 换源解析
     │       ├── migrate.rs              ✅ 歌单迁移
     │       └── session.rs              ✅ 账号会话巡检
@@ -118,8 +115,9 @@
             ├── main.rs                 命令定义（clap）
             ├── app.rs                  共享平台注册、作用域与并发搜索
             ├── app/commands/            命令实现：system/login/playlist/account/
-            │                            discovery/media/play/local
+            │                            discovery/media/comment/migrate/play/local
             ├── session.rs              登录会话：导入/复核续存/刷新/登出（CLI 与 TUI 共用）
+            ├── browser_cookie.rs       本机浏览器/profile 探测与 Cookie 读取
             ├── render.rs               终端输出格式
             ├── qr.rs                   终端二维码渲染（Unicode 半块 + 静区）
             └── tui/                    交互式播放器：事件循环、状态与渲染
@@ -128,7 +126,7 @@
                 └── ui/                 ratatui 渲染（按搜索/歌单/资料库/播放器分域）
 ```
 
-统计：8 个 crate，200 个 `.rs` 文件。骨架文件仍按下方模块状态标注。
+统计：7 个 crate，200 个 `.rs` 文件。骨架文件仍按下方模块状态标注。
 
 > 顶层目录结构三家同构，但实现状态不同：网易云顶层文件提供参数构造，另有
 > `web/` 网页版真实接入；酷狗/QQ 的 `mod.rs` / `search.rs` / `load.rs`
@@ -164,30 +162,21 @@
 | `search.rs` | 分类映射 + 搜索参数构造 | ✅ |
 | `load.rs` | 音质映射 + 探测/取流参数构造 | ✅ |
 | `detail.rs` | 歌曲/专辑/歌手详情 | ✅ 网易云参数构造；QQ live 已实现专辑/歌手详情；酷狗 live 已实现歌曲/专辑/歌手详情 |
-| `mv.rs` | MV 详情与播放参数 | ✅ 网易云参数构造；酷狗 live 已实现 MV 详情与播放；QQ 骨架 |
-| `playlist.rs` | 歌单实体与操作 | ✅ 网易云参数构造；QQ live 只读，含歌单广场；酷狗 live 已实现读取与写入 |
+| `mv.rs` | MV 详情与播放参数 | ✅ 网易云参数构造；网易云、酷狗与 QQ live 均已实现 MV 详情与播放；QQ 取流使用 `gosrf.Stream.MvUrlProxy` |
+| `playlist.rs` | 歌单实体与操作 | ✅ 网易云参数构造；QQ live 已实现读取、广场、写操作与红心；酷狗 live 已实现读取与写入 |
 | `user.rs` | 账户信息、会员、收藏 | ✅ 网易云参数构造，`web/user.rs` 已实现账号聚合、喜欢列表与红心；QQ live 已实现账户统计；酷狗 live 已实现账号概要、历史、云盘、关注/粉丝 |
-| `auth.rs` | 登录方式声明与凭据字段 | ✅ 三平台均声明扫码 + 会话导入；网易云/酷狗/QQ 均实现扫码，网易云另实现手机号密码/短信与网易邮箱密码，酷狗另实现手机验证码/微信登录与 token 刷新，会话导入见各自 live/web 层 |
+| `auth.rs` | 登录方式声明与凭据字段 | ✅ 三平台均声明扫码 + 会话导入；网易云/酷狗/QQ 均实现扫码，QQ 另实现微信扫码与票据续期，网易云另实现手机号密码/短信与网易邮箱密码，酷狗另实现手机验证码/微信登录与 token 刷新 |
 | `lyric.rs` | 歌词接口 + 私有格式解密 | ✅ 网易云参数构造；QQ live 已实现 LRC/歌词检索；酷狗 live 已实现 LRC/KRC |
 | `recommend.rs` | 每日推荐、私人FM | ✅ 网易云参数构造，`web/recommend.rs` 已实现每日推荐；QQ live 已实现每日推荐、私人 FM、推荐歌单；酷狗 live 已实现每日推荐、私人 FM、场景音乐 |
-| `comment.rs` | 评论 | ✅ 网易云参数构造；QQ live 已实现；酷狗 live 已实现 |
-| `rank.rs` | 排行榜 | ✅ 网易云参数构造；酷狗 live 已实现；QQ 骨架 |
+| `comment.rs` | 评论 | ✅ 网易云参数构造；QQ live 已实现读取与旧 H5 写操作；酷狗 live 已实现 |
+| `rank.rs` | 排行榜 | ✅ 网易云参数构造；酷狗 live 与 QQ live 均已实现 |
 | `suggest.rs` | 搜索建议与热搜 | ✅ 网易云参数构造；QQ live 已实现；酷狗 live 已实现建议/热搜/默认词 |
-| `radio.rs` | 电台与节目 | ✅ 网易云参数构造；QQ live 已实现音乐电台；酷狗 live 已实现 FM 电台与长音频 |
+| `radio.rs` | 电台与节目 | ✅ 网易云参数构造；QQ live 已实现音乐电台与长音频播客；酷狗 live 已实现 FM 电台与长音频 |
 | `netease/web/` | 网页版：状态/账号/喜欢列表/红心/每日推荐/搜索/单曲/专辑/歌手/MV 详情/歌词/评论/相似歌曲/探测/取流/MV 取流/Cookie/歌单读写 | ✅ 仅网易云，默认 |
 | `kugou/live/` | 公开接口 + 社区网关：状态/扫码·手机·微信登录/设备注册/搜索/探测/取流/歌词/歌单读写/账号扩展/详情/MV/评论/榜单/推荐/场景/电台/长音频/搜索建议 | ✅ 仅酷狗，默认 |
-| `qq/live/` | 社区 Web：状态/搜索/歌曲·专辑·歌手详情/取流/歌词与歌词检索/评论/相似歌曲/歌单/歌单广场/推荐/电台/搜索建议/热搜/账户/登录 | ✅ 仅 QQ，默认 |
+| `qq/live/` | 社区 Web：状态/搜索/歌曲·专辑·歌手·MV 详情/歌曲与 MV 取流/歌词与歌词检索/评论读写/相似歌曲/歌单读写/红心/榜单/歌单广场/推荐/电台/长音频与播客/搜索建议/热搜/账户/手机 QQ·微信登录/票据续期 | ✅ 仅 QQ，默认 |
 
 `utils/` 存放与平台无关的公共逻辑，见 [utils README](../crates/music-adapter/src/utils/README.md)。
-
-### music-matcher —— 换源匹配
-
-单文件，完整实现。核心是 `compare` 与 `best_match`：
-
-- 标题归一化（去标点、转小写）
-- 歌手串拆分排序（消除顺序差异）
-- 时长容差 ±5 秒（挡翻唱/现场版）
-- 分级打分，阈值 40
 
 ### music-player —— 播放内核
 
@@ -203,12 +192,14 @@
 `music-service` 已实现：
 
 - `aggregate`：按平台顺序并发搜索，单平台失败隔离，平台内去重；
+- `matcher`：标题归一化、歌手拆分、同一首歌打分与换源文案；
 - `switch`：探测目标、匹配候选、完整源优先、试听兜底并取流；
 - `migrate`：读取源歌单全量曲目，逐首匹配，dry-run 或新建目标歌单后分批加歌；
 - `session`：并发巡检登录态，区分已登录 / 过期 / 匿名 / 检查失败。
 
 CLI 的 `play` / `media` 与 TUI 搜索、目录、播放已改用 `aggregate` / `switch`；
-`migrate` 与 `session` 已作为库 API 提供，CLI 命令尚未接入。公开 API 见
+`migrate` 已接入 CLI `music migrate`（默认 dry-run，`--execute` 才写入），
+`session` 仍作为库 API 提供。公开 API 见
 [api/service.md](api/service.md)。
 
 `music-local` 已实现本地音乐库：递归扫描 MP3 / FLAC / M4A / AAC / OGG / WAV /
@@ -245,8 +236,11 @@ CLI 与 TUI 共用平台注册与平台范围解析；并发搜索与换源解�
 `system` / `login` / `playlist` / `account` / `discovery` / `media` / `play` /
 `local` 各自负责一类命令；歌单与账号的通用渲染仍在对应领域模块内，避免跨层反向依赖。
 
-`session.rs` 统一登录会话的导入、在线复核、刷新与登出；CLI `login` / `logout` /
-`refresh` 与 TUI 登录方式列表共用这一实现，避免两套凭据读写逻辑漂移。
+`session.rs` 统一登录会话的导入、在线复核、刷新与登出；`browser_cookie.rs`
+只负责探测本机浏览器/profile 与读取目标站点 Cookie，随后仍交给 `session.rs`
+校验和持久化。CLI `login` / `logout` / `refresh` 与 TUI 登录弹窗共用导入和登出
+实现，避免两套凭据读写逻辑漂移。TUI 打开登录弹窗时只调用 `Platform::status()`
+自动检测，不刷新票据。
 
 TUI 代码在 `tui/`：`mod.rs` 负责终端与事件循环；`app/mod.rs` 只保留 `App` 生命周期、
 事件分发、键盘路由与会话读写，状态类型在 `app/state.rs`，异步/平台边界在
@@ -263,16 +257,15 @@ TUI 代码在 `tui/`：`mod.rs` 负责终端与事件循环；`app/mod.rs` 只�
 music-cli
   ├── music-core
   ├── music-adapter
-  ├── music-matcher
   ├── music-service
   ├── music-player
   ├── music-store
-  └── music-local
+  ├── music-local
+  └── cookie-scoop（浏览器 Cookie 只读）
 
 music-service
   ├── music-core
-  ├── music-adapter
-  └── music-matcher
+  └── music-adapter
 
 music-player
   └── music-core
@@ -282,7 +275,6 @@ music-adapter
 
 music-store   ── music-core
 music-local   ── music-core
-music-matcher ── music-core
 ```
 
 规则：`music-core` 永远是最底层，不反向依赖。`music-store` 与 `music-local` 互不依赖。
@@ -401,17 +393,19 @@ music tui [--only <平台>] [--from <平台>]
         ├─ PlayUrl -> music_player::AudioPlayer
         │              └─ 音频线程：下载到内存 -> rodio 解码 -> Sink
         ├─ l       -> 统一登录选择（先选平台，再选该平台登录方式）
-        │              ├─ 扫码方式：网易云 / 酷狗 App / 酷狗微信 / QQ 各自二维码流程
+        │              ├─ 打开弹窗自动检测三平台登录态，r 重新检测
+        │              ├─ 扫码方式：网易云 / 酷狗 App / 酷狗微信 / QQ 手机 QQ / QQ 微信
         │              │    ├─ 网易云/酷狗：qrcode 生成带静区的终端二维码
-        │              │    ├─ QQ：解码上游 PNG 后在终端绘制；失败才打开图片兜底
+        │              │    ├─ QQ：解码上游 PNG/JPEG 后在终端绘制；失败才打开图片兜底
+        │              │    ├─ QQ：申请二维码 15 秒超时，失败明确结束，不长期停留
         │              │    └─ r 重新获取 / Esc 取消并终止轮询
         │              ├─ 网易云表单：手机号密码 / 短信验证码 / 网易邮箱密码
         │              │    ├─ Tab/↑↓ 切字段，Ctrl+S 发短信，Enter 登录，Esc 返回
         │              │    └─ 密码遮罩，不写入会话文件或日志
         │              ├─ 酷狗表单：手机验证码
         │              │    └─ Ctrl+S 发送短信，Enter 登录；微信扫码走二维码流程
-        │              ├─ Cookie/Token 导入：TUI 输入会话文件路径，读取后走同一导入逻辑
-        │              ├─ 方式列表末尾：刷新登录态 / 退出登录
+        │              ├─ Cookie/Token 导入：网易云/QQ 选择浏览器 profile；酷狗输入 token 文件路径
+        │              ├─ 账号操作：退出登录（不占登录方式编号）
         │              ├─ Planned 方式：展示原因，不启动假流程
         │              └─ 成功后重建平台注册表并刷新登录状态
         ├─ tick   -> PlaybackSnapshot -> 进度 / 歌词 / 自动下一首
@@ -424,10 +418,11 @@ UI 永远不直接解码音频；`AudioPlayer` 通过 `PlaybackSnapshot` 汇报�
 统一搜索结果存在 `search_items`（`SearchItem = Track | Album | Artist`），
 按 `source` 分到三列；每列有独立选择索引，`[` / `]` 切列。
 歌单浏览跟随全局平台作用域：三平台共用 `Platform` trait；`p` 搜索、`m` 我的歌单、
-`f` 歌单广场与 `t` 官方榜单三平台可用。歌单写操作由网易云与酷狗提供，QQ 只读。
+`f` 歌单广场与 `t` 官方榜单三平台可用。歌单写操作三平台均已接入；QQ 的榜单与
+“我喜欢”会拒绝元数据编辑。
 各平台通过 `Platform::capabilities()` 声明可选能力，TUI 在进入功能前统一预检。
-账号曲目入口也走能力表：三平台都提供每日推荐，网易云还提供喜欢列表与红心；
-QQ/酷狗未接入的喜欢入口会在打开前明确提示。
+账号曲目入口也走能力表：三平台都提供每日推荐；网易云与 QQ 提供喜欢列表与红心，
+酷狗未接入的喜欢入口会在打开前明确提示。
 运行时没有模拟数据层。
 
 ### 4.5 本地播放流（已实现）
@@ -449,26 +444,28 @@ CLI: music local play <路径或关键词>
 
 TUI: music tui -> F 打开本地库
   └─> LocalLibrary::load
+        ├─> o 选择目录 -> 后台 scan + save -> 自动刷新列表
         └─> 本地过滤 -> AudioPlayer::load_file
               └─> 直接读盘，不探测、不换源、不联网
 ```
 
 扫描只解析新增或变更文件；标签缺失时回退文件名。导入 M3U/M3U8 时相对路径按
 播放列表所在目录解析，纯文本按「歌手 - 歌名」匹配本地库。导出的播放列表只写
-引用，不复制音频。TUI 的本地库浏览只读索引，不执行扫描；目录扫描仍由
-`music local scan` 完成。无音频设备时仍走显式降级时间轴。
+引用，不复制音频。TUI 内可用 `o` 逐级选择音乐文件夹并后台扫描，完成后自动
+刷新曲库；CLI 的 `music local scan` 与 TUI 共用 `LocalLibrary::scan`，只是入口
+不同。无音频设备时仍走显式降级时间轴。
 
 ### 4.6 已迁入 music-service 的聚合路径
 
 ```
 music-cli / TUI  ──>  music-service::aggregate::search_all()
                  ──>  music-service::switch::resolve_playable()
+                        ├─> music-service::matcher::compare()
                         └─> music-adapter（各平台）
-                        └─> music-matcher
 ```
 
-CLI、TUI 与将来的 GUI 共用同一套实现，不再各写一份。`migrate` 与 `session`
-也已实现，等待 CLI 命令或 GUI 接入。
+CLI、TUI 与将来的 GUI 共用同一套实现，不再各写一份。`migrate` 已接入 CLI，
+`session` 已实现，等待 GUI 接入。
 
 ## 五、关键设计约束
 
