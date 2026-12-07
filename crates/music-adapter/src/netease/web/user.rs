@@ -174,7 +174,12 @@ async fn fetch_followed_artist_count(client: &WebClient) -> Result<u32, Platform
 
 pub async fn liked_song_ids(client: &WebClient) -> Result<Vec<String>, PlatformError> {
     let uid = account_uid(client).await?;
-    fetch_liked_ids(client, &uid).await
+    // 网页播放器显示的是“我喜欢的音乐”歌单顺序，`/api/song/like/get`
+    // 不保证同序。优先走歌单详情，旧接口只作为兼容回退。
+    match playlist::liked_track_ids(client, &uid).await {
+        Ok(Some(ids)) => Ok(ids),
+        Ok(None) | Err(_) => fetch_liked_ids(client, &uid).await,
+    }
 }
 
 pub async fn liked_songs(

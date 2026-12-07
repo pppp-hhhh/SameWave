@@ -14,7 +14,7 @@ pub(super) fn login_status_style(status: &str) -> Style {
         Style::default().fg(OK).add_modifier(Modifier::BOLD)
     } else {
         Style::default()
-            .fg(Color::Black)
+            .fg(Color::White)
             .add_modifier(Modifier::BOLD)
     }
 }
@@ -51,11 +51,72 @@ pub(super) fn help_line(text: &str) -> Line<'static> {
     ))
 }
 
+/// 按键高亮：黑字 + 黄色背景，帮助页、底部提示与行内提示共用。
+pub(super) fn key_style() -> Style {
+    Style::default()
+        .fg(Color::Black)
+        .bg(WARN)
+        .add_modifier(Modifier::BOLD)
+}
+
+pub(super) fn key_span(key: &str) -> Span<'static> {
+    Span::styled(key.to_string(), key_style())
+}
+
+/// 带左右内边距的按键徽标。
+pub(super) fn key_badge(key: &str) -> Span<'static> {
+    Span::styled(format!(" {key} "), key_style())
+}
+
 pub(super) fn help_item(key: &str, text: &str) -> Line<'static> {
+    let badge = key_badge(key);
+    let pad = 18usize.saturating_sub(badge.content.chars().count());
     Line::from(vec![
-        Span::styled(format!("{key:<16}"), Style::default().fg(WARN)),
+        badge,
+        Span::raw(" ".repeat(pad)),
         Span::styled(text.to_string(), Style::default().fg(Color::Gray)),
     ])
+}
+
+/// 结构化快捷键提示：按键高亮，说明保持暗色。
+pub(super) fn hint_line(items: &[(&str, &str)]) -> Line<'static> {
+    let mut spans = Vec::new();
+    for (index, (key, label)) in items.iter().enumerate() {
+        if index > 0 {
+            spans.push(Span::raw("  "));
+        }
+        spans.push(key_span(key));
+        spans.push(Span::raw(" "));
+        spans.push(Span::styled((*label).to_string(), Style::default().fg(DIM)));
+    }
+    Line::from(spans)
+}
+
+/// 行内提示标记：`{Enter}` 渲染成高亮按键，其余文本使用 `base` 样式。
+pub(super) fn hint_text_styled(text: &str, base: Style) -> Line<'static> {
+    let mut spans = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find('{') {
+        if start > 0 {
+            spans.push(Span::styled(rest[..start].to_string(), base));
+        }
+        let after = &rest[start + 1..];
+        let Some(end) = after.find('}') else {
+            spans.push(Span::styled(rest[start..].to_string(), base));
+            rest = "";
+            break;
+        };
+        spans.push(key_span(&after[..end]));
+        rest = &after[end + 1..];
+    }
+    if !rest.is_empty() {
+        spans.push(Span::styled(rest.to_string(), base));
+    }
+    Line::from(spans)
+}
+
+pub(super) fn hint_text(text: &str) -> Line<'static> {
+    hint_text_styled(text, Style::default().fg(DIM))
 }
 
 pub(super) fn status_span(app: &App, id: PlatformId) -> Span<'static> {

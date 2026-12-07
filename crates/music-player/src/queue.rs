@@ -148,6 +148,14 @@ impl PlayQueue {
         self.current = None;
     }
 
+    /// 用一组新曲目替换整个队列，并选中第一首。
+    ///
+    /// 循环与随机模式保持不变；空输入等价于清空。
+    pub fn replace_all(&mut self, tracks: Vec<Track>) {
+        self.items = tracks;
+        self.current = (!self.items.is_empty()).then_some(0);
+    }
+
     /// 从持久化会话恢复完整队列；越界的当前项会被丢弃。
     pub fn restore(
         items: Vec<Track>,
@@ -318,6 +326,32 @@ mod tests {
         assert!(queue.replace_current(other));
         assert_eq!(queue.current_index(), Some(1));
         assert_eq!(queue.current().unwrap().source, PlatformId::Kugou);
+    }
+
+    #[test]
+    fn replace_all_resets_queue_to_first_track() {
+        let mut queue = PlayQueue::new();
+        queue.push(track("1"));
+        queue.push(track("2"));
+        queue.insert_next(track("3"));
+        queue.set_repeat(RepeatMode::All);
+
+        queue.replace_all(vec![track("8"), track("9")]);
+
+        assert_eq!(queue.current_index(), Some(0));
+        assert_eq!(queue.repeat(), RepeatMode::All);
+        assert_eq!(
+            queue
+                .items()
+                .iter()
+                .map(|track| track.source_id.as_str())
+                .collect::<Vec<_>>(),
+            ["8", "9"]
+        );
+
+        queue.replace_all(Vec::new());
+        assert!(queue.is_empty());
+        assert_eq!(queue.current_index(), None);
     }
 
     #[test]

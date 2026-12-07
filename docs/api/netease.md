@@ -160,8 +160,8 @@ impl NeteaseWebPlatform {
 |---|---|---|
 | `status` | `GET /api/nuser/account/get` | `account=null` 为未登录；有旧 Cookie 但账号为空返回 `Expired` |
 | `account` | `GET /api/nuser/account/get` + `GET /api/v1/user/detail/<uid>` + `GET /api/song/like/get` + `GET /api/artist/sublist` | 组合昵称、头像、会员、歌单数、喜欢数与关注歌手数；统计子请求失败时对应字段为 `None`，身份失败才报 `Unauthorized` |
-| `liked_song_ids` | `GET /api/song/like/get?uid=<uid>` | 返回完整喜欢的歌曲 id，当前账号实测 343 首 |
-| `liked_songs` | 同上 + `GET /api/v3/song/detail` | 按收藏顺序分页，按 id 每批 200 首补全曲目 |
+| `liked_song_ids` | `GET /api/user/playlist` + `GET /api/v6/playlist/detail` | 优先读取 `specialType=5` 的“我喜欢的音乐”歌单 `trackIds`，顺序与网页播放器一致；找不到时回退 `GET /api/song/like/get?uid=<uid>` |
+| `liked_songs` | 同上 + `GET /api/v3/song/detail` | 按喜欢歌单顺序分页，按 id 每批 200 首补全曲目 |
 | `set_track_liked` | `POST /api/song/like` | 表单 `trackId`、`userid`、`like=true/false`、`csrf_token`；幂等 |
 | `daily_recommendations` | `GET /api/v1/discovery/recommend/songs` | 取 `data.dailySongs`；账号级能力，未登录不请求上游 |
 | `search` | `POST /api/cloudsearch/pc` | 六类搜索；数字 id |

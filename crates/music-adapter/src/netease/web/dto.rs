@@ -176,6 +176,9 @@ pub struct WebPlaylist {
     pub id: WebId,
     #[serde(default, deserialize_with = "null_to_default")]
     pub name: String,
+    /// 网易云网页版用 `specialType=5` 标记“我喜欢的音乐”。
+    #[serde(default)]
+    pub special_type: Option<i64>,
     #[serde(default)]
     pub cover_img_url: Option<String>,
     #[serde(default)]

@@ -4,17 +4,19 @@ use super::*;
 
 pub(super) fn playlist_nav_hint(app: &App) -> String {
     let capabilities = app.capabilities_for(app.playlist_platform);
-    let mut hints = vec!["p 搜索"];
+    let mut hints = vec!["{p} 搜索"];
     if capabilities.my_playlists {
-        hints.push("m 我的");
+        hints.push("{m} 我的");
     }
     if capabilities.playlist_square {
-        hints.push("f 广场");
+        hints.push("{f} 广场");
     }
     if capabilities.toplist {
-        hints.push("t 榜单");
+        hints.push("{t} 榜单");
     }
-    hints.push("u 刷新");
+    hints.push("{u} 刷新");
+    hints.push("{a} 整单入队");
+    hints.push("{Ctrl+R} 替换队列");
     hints.join(" · ")
 }
 
@@ -29,24 +31,27 @@ pub(super) fn draw_playlist_search_box(frame: &mut Frame, area: Rect, app: &App)
         PlaylistBrowser::Detail => format!("歌单详情 · {platform}"),
         PlaylistBrowser::Hidden => format!("歌单 · {platform}"),
     };
-    let (text, style) = if editing {
-        (
-            format!("{}█", app.playlist_input),
+    let line = if editing {
+        Line::from(Span::styled(
+            app.playlist_input.display(),
             Style::default().fg(Color::White),
-        )
+        ))
     } else if app.playlist_loading {
-        (
+        Line::from(Span::styled(
             format!("{} 加载中…", spinner(app.tick_count)),
             Style::default().fg(ACCENT),
-        )
+        ))
     } else if app.playlist_browser == PlaylistBrowser::Search {
         if app.playlist_query.is_empty() {
-            (format!("按 p 搜索{platform}歌单"), Style::default().fg(DIM))
+            hint_text(&format!("按 {{p}} 搜索{platform}歌单"))
         } else {
-            (app.playlist_query.clone(), Style::default().fg(Color::Gray))
+            Line::from(Span::styled(
+                app.playlist_query.clone(),
+                Style::default().fg(Color::Gray),
+            ))
         }
     } else {
-        (playlist_nav_hint(app), Style::default().fg(DIM))
+        hint_text(&playlist_nav_hint(app))
     };
     let border = if editing {
         Style::default().fg(ACCENT)
@@ -61,15 +66,12 @@ pub(super) fn draw_playlist_search_box(frame: &mut Frame, area: Rect, app: &App)
         } else {
             title
         });
-    frame.render_widget(
-        Paragraph::new(Line::from(text)).block(block).style(style),
-        area,
-    );
+    frame.render_widget(Paragraph::new(line).block(block), area);
 }
 
 pub(super) fn draw_playlist_results(frame: &mut Frame, area: Rect, app: &App) {
     let title = format!(
-        "{}  {} 个{}",
+        "{}  {} 个{}  · a 整单入队 · Ctrl+R 替换队列",
         playlist_view_label(app.playlist_browser),
         app.playlist_results.len(),
         if app.playlist_loading { "  …" } else { "" }
@@ -81,7 +83,7 @@ pub(super) fn draw_playlist_results(frame: &mut Frame, area: Rect, app: &App) {
         let hint = if app.playlist_loading {
             format!("正在加载{platform}歌单…")
         } else if app.playlist_browser == PlaylistBrowser::Search && app.playlist_query.is_empty() {
-            "按 p 输入关键词搜索歌单".to_string()
+            "按 {p} 输入关键词搜索歌单".to_string()
         } else {
             match app.playlist_browser {
                 PlaylistBrowser::Mine => "没有我的歌单；登录后可查看",
@@ -92,7 +94,7 @@ pub(super) fn draw_playlist_results(frame: &mut Frame, area: Rect, app: &App) {
             .to_string()
         };
         frame.render_widget(
-            Paragraph::new(Line::from(Span::styled(hint, Style::default().fg(DIM))))
+            Paragraph::new(hint_text(&hint))
                 .block(block)
                 .alignment(Alignment::Center),
             area,
@@ -272,15 +274,18 @@ pub(super) fn draw_playlist_info(frame: &mut Frame, area: Rect, app: &App) {
             format!("{} 正在拉取全部曲目…", spinner(app.tick_count)),
             Style::default().fg(ACCENT),
         )));
+    } else if app.can_manage_current_playlist() {
+        lines.push(hint_text(
+            "{Enter} 播放 · {a} 入队 · {Ctrl+A} 整单入队 · {Ctrl+R} 替换队列 · {x} 移除曲目 · {Esc} 返回",
+        ));
+        lines.push(hint_text(
+            "{e} 改名 · {i} 描述 · {T} 标签 · {A} 加歌 · {S} 收藏 · {D} 删除",
+        ));
     } else {
-        lines.push(Line::from(Span::styled(
-            "Enter 播放 · a 入队 · x 移除曲目 · Esc 返回",
-            Style::default().fg(DIM),
-        )));
-        lines.push(Line::from(Span::styled(
-            "e 改名 · i 描述 · T 标签 · A 加歌 · S 收藏 · D 删除",
-            Style::default().fg(DIM),
-        )));
+        lines.push(hint_text(
+            "{Enter} 播放 · {a} 入队 · {Ctrl+A} 整单入队 · {Ctrl+R} 替换队列 · {Esc} 返回",
+        ));
+        lines.push(hint_text("{S} 收藏 / 取消收藏 · 仅自己的歌单可编辑"));
     }
 
     frame.render_widget(
@@ -357,7 +362,6 @@ pub(super) fn draw_playlist_tracks(frame: &mut Frame, area: Rect, app: &App) {
             ListItem::new(vec![first, second])
         })
         .collect();
-    let items = spaced_list_items(items);
 
     let list = List::new(items)
         .block(block)
@@ -369,9 +373,9 @@ pub(super) fn draw_playlist_tracks(frame: &mut Frame, area: Rect, app: &App) {
         )
         .highlight_symbol("▶ ");
     let mut state = ListState::default();
-    state.select(Some(spaced_list_index(
+    state.select(Some(
         app.playlist_track_index.min(app.playlist_tracks.len() - 1),
-    )));
+    ));
     frame.render_stateful_widget(list, area, &mut state);
 }
 
@@ -407,15 +411,12 @@ pub(super) fn draw_playlist_prompt(frame: &mut Frame, area: Rect, app: &App) {
         Line::from(vec![
             Span::styled("> ", Style::default().fg(border)),
             Span::styled(
-                format!("{}█", app.playlist_prompt_input),
+                app.playlist_prompt_input.display(),
                 Style::default().fg(Color::White),
             ),
         ]),
         Line::from(""),
-        Line::from(Span::styled(
-            "Enter 确认 · Esc 取消 · Ctrl+U 清空",
-            Style::default().fg(DIM),
-        )),
+        hint_text("{Enter} 确认 · {Esc} 取消 · {Ctrl+U} 清空"),
     ];
     frame.render_widget(
         Paragraph::new(Text::from(lines))

@@ -31,7 +31,7 @@ impl App {
         self.catalog_origin = self.catalog_browser;
         self.mode = Mode::CatalogSearchInput;
         self.focus = Focus::Results;
-        self.catalog_input = self.catalog_query.clone();
+        self.catalog_input.set(self.catalog_query.clone());
         self.error = None;
     }
 
@@ -75,7 +75,7 @@ impl App {
             return;
         }
         self.catalog_query = keyword.clone();
-        self.catalog_input = keyword.clone();
+        self.catalog_input.set(keyword.clone());
         self.catalog_loading = true;
         let label = match kind {
             SearchCategory::Artist => "歌手",
@@ -474,7 +474,7 @@ impl App {
     ) {
         match key.code {
             KeyCode::Enter => {
-                let keyword = self.catalog_input.clone();
+                let keyword = self.catalog_input.as_str().to_string();
                 self.mode = Mode::Normal;
                 if let Some(kind) = self.catalog_browser.kind() {
                     self.start_catalog_search(kind, keyword, tx);
@@ -482,10 +482,10 @@ impl App {
             }
             KeyCode::Esc => {
                 self.mode = Mode::Normal;
-                self.catalog_input = self.catalog_query.clone();
+                self.catalog_input.set(self.catalog_query.clone());
             }
             _ => {
-                Self::edit_text(&mut self.catalog_input, &key);
+                self.catalog_input.handle_key(&key);
             }
         }
     }
@@ -536,7 +536,7 @@ impl App {
                 KeyCode::Char('/') => {
                     self.catalog_browser = CatalogBrowser::Hidden;
                     self.mode = Mode::SearchInput;
-                    self.input = self.query.clone();
+                    self.input.set(self.query.clone());
                     self.focus = Focus::Results;
                     true
                 }
@@ -629,7 +629,7 @@ impl App {
                 KeyCode::Char('/') => {
                     self.catalog_browser = CatalogBrowser::Hidden;
                     self.mode = Mode::SearchInput;
-                    self.input = self.query.clone();
+                    self.input.set(self.query.clone());
                     self.focus = Focus::Results;
                     true
                 }

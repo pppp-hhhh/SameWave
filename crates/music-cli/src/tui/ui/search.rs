@@ -5,17 +5,23 @@ use super::*;
 
 pub(super) fn draw_search_box(frame: &mut Frame, area: Rect, app: &App) {
     let editing = app.mode == Mode::SearchInput;
-    let (text, style) = if editing {
-        (format!("{}█", app.input), Style::default().fg(Color::White))
+    let line = if editing {
+        Line::from(Span::styled(
+            app.input.display(),
+            Style::default().fg(Color::White),
+        ))
     } else if app.search_loading {
-        (
+        Line::from(Span::styled(
             format!("{} 搜索中…", spinner(app.tick_count)),
             Style::default().fg(ACCENT),
-        )
+        ))
     } else if app.query.is_empty() {
-        ("按 / 输入关键词".to_string(), Style::default().fg(DIM))
+        hint_text("按 {/} 输入关键词")
     } else {
-        (app.query.clone(), Style::default().fg(Color::Gray))
+        Line::from(Span::styled(
+            app.query.clone(),
+            Style::default().fg(Color::Gray),
+        ))
     };
     let border = if editing {
         Style::default().fg(ACCENT)
@@ -30,10 +36,7 @@ pub(super) fn draw_search_box(frame: &mut Frame, area: Rect, app: &App) {
         } else {
             format!("搜索 · 作用域 {}", app.scope_label())
         });
-    frame.render_widget(
-        Paragraph::new(Line::from(text)).block(block).style(style),
-        area,
-    );
+    frame.render_widget(Paragraph::new(line).block(block), area);
 }
 
 pub(super) fn draw_results(frame: &mut Frame, area: Rect, app: &App) {
@@ -195,10 +198,9 @@ pub(super) fn draw_queue(frame: &mut Frame, area: Rect, app: &App) {
 
     if app.queue.is_empty() {
         frame.render_widget(
-            Paragraph::new(Line::from(Span::styled(
-                "播放队列为空：按 / 搜索并 Enter 播放，或按 p 浏览歌单",
-                Style::default().fg(DIM),
-            )))
+            Paragraph::new(hint_text(
+                "播放队列为空：按 {/} 搜索并 {Enter} 播放，或按 {p} 浏览歌单",
+            ))
             .block(block)
             .alignment(Alignment::Center),
             area,

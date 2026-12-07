@@ -2,6 +2,11 @@
 
 use super::*;
 
+const LOGIN_BG: Color = Color::Black;
+const LOGIN_FG: Color = Color::White;
+const QR_FG: Color = Color::Black;
+const QR_BG: Color = Color::White;
+
 pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
     let picker_height = match &app.login {
         LoginState::Picker {
@@ -76,13 +81,13 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
     );
     let mut block = Block::default()
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(ACCENT).bg(Color::White))
-        .style(Style::default().bg(Color::White))
+        .border_style(Style::default().fg(ACCENT).bg(LOGIN_BG))
+        .style(Style::default().bg(LOGIN_BG))
         .title(Span::styled(
             title,
             Style::default()
-                .fg(Color::Black)
-                .bg(Color::White)
+                .fg(ACCENT)
+                .bg(LOGIN_BG)
                 .add_modifier(Modifier::BOLD),
         ));
     if is_picker {
@@ -98,9 +103,7 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
                 Line::from(""),
                 Line::from(Span::styled(
                     "选择要登录的平台",
-                    Style::default()
-                        .fg(Color::Black)
-                        .add_modifier(Modifier::BOLD),
+                    Style::default().fg(LOGIN_FG).add_modifier(Modifier::BOLD),
                 ))
                 .alignment(Alignment::Center),
             ];
@@ -108,11 +111,9 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
                 let selected = position == *index;
                 let marker = if selected { "▶ " } else { "  " };
                 let style = if selected {
-                    Style::default()
-                        .fg(Color::Black)
-                        .add_modifier(Modifier::BOLD)
+                    Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)
                 } else {
-                    Style::default().fg(Color::Black)
+                    Style::default().fg(LOGIN_FG)
                 };
                 lines.push(Line::from(Span::styled(
                     format!("{marker}{}. {}", position + 1, flow.title()),
@@ -125,10 +126,10 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
                 LoginFlow::choice_at(*index).platform(),
             ));
             lines.push(
-                Line::from(Span::styled(
-                    "↑/↓ 或 j/k 选择平台 · r 重新检测 · Enter 查看登录方式 · 1/2/3 直达 · Esc 关闭",
+                hint_text_styled(
+                    "{↑/↓} 或 {j/k} 选择平台 · {r} 重新检测 · {Enter} 查看登录方式 · {1/2/3} 直达 · {Esc} 关闭",
                     Style::default().fg(Color::DarkGray),
-                ))
+                )
                 .alignment(Alignment::Center),
             );
             lines
@@ -146,7 +147,7 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
             if methods.is_empty() {
                 lines.push(Line::from(Span::styled(
                     "该平台尚未声明登录方式",
-                    Style::default().fg(Color::Black),
+                    Style::default().fg(LOGIN_FG),
                 )));
             } else {
                 let label_width = methods
@@ -175,11 +176,9 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
                     let selected = position == *index;
                     let marker = if selected { "▶ " } else { "  " };
                     let style = if selected {
-                        Style::default()
-                            .fg(Color::Black)
-                            .add_modifier(Modifier::BOLD)
+                        Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)
                     } else if method.is_available() {
-                        Style::default().fg(Color::Black)
+                        Style::default().fg(LOGIN_FG)
                     } else {
                         Style::default().fg(Color::DarkGray)
                     };
@@ -219,9 +218,7 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
                 let selected = actions_start + offset == *index;
                 let marker = if selected { "▶ " } else { "  " };
                 let style = if selected {
-                    Style::default()
-                        .fg(Color::Black)
-                        .add_modifier(Modifier::BOLD)
+                    Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)
                 } else {
                     Style::default().fg(Color::DarkGray)
                 };
@@ -243,10 +240,10 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
                 lines.push(Line::from(""));
             }
             lines.push(
-                Line::from(Span::styled(
-                    "↑/↓ 或 j/k 选择方式 · Enter 使用 · r 重新检测 · Esc 返回平台 · q 退出",
+                hint_text_styled(
+                    "{↑/↓} 或 {j/k} 选择方式 · {Enter} 使用 · {r} 重新检测 · {Esc} 返回平台 · {q} 退出",
                     Style::default().fg(Color::DarkGray),
-                ))
+                )
                 .alignment(Alignment::Center),
             );
             lines
@@ -256,9 +253,7 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
                 Line::from(""),
                 Line::from(Span::styled(
                     form.title,
-                    Style::default()
-                        .fg(Color::Black)
-                        .add_modifier(Modifier::BOLD),
+                    Style::default().fg(LOGIN_FG).add_modifier(Modifier::BOLD),
                 )),
                 Line::from(Span::styled(
                     "凭据只保存在当前进程内存中，不会写入日志或会话文件",
@@ -270,18 +265,22 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
                 let selected = position == form.focus;
                 let marker = if selected { "▶ " } else { "  " };
                 let value = if field.secret {
-                    "●".repeat(field.value.chars().count())
+                    if selected {
+                        field.value.display_masked('●')
+                    } else {
+                        "●".repeat(field.value.chars().count())
+                    }
+                } else if selected {
+                    field.value.display()
                 } else {
-                    field.value.clone()
+                    field.value.as_str().to_string()
                 };
                 lines.push(Line::from(Span::styled(
                     format!("{marker}{}: {value}", field.label),
                     if selected {
-                        Style::default()
-                            .fg(Color::Black)
-                            .add_modifier(Modifier::BOLD)
+                        Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)
                     } else {
-                        Style::default().fg(Color::Black)
+                        Style::default().fg(LOGIN_FG)
                     },
                 )));
             }
@@ -298,18 +297,15 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
                 .iter()
                 .any(|field| field.kind == LoginFieldKind::Path)
             {
-                "输入会话文件路径 · Enter 导入 · Esc 取消"
+                "输入会话文件路径 · {Enter} 导入 · {Esc} 取消"
             } else if form.method_id == music_adapter::netease::auth::LOGIN_METHOD_MOBILE_CAPTCHA
                 || form.method_id == music_adapter::kugou::auth::LOGIN_METHOD_MOBILE_CAPTCHA
             {
-                "Tab/↑↓ 切换字段 · Ctrl+S 发送验证码 · Enter 登录 · Esc 取消"
+                "{Tab} / {↑↓} 切换字段 · {Ctrl+S} 发送验证码 · {Enter} 登录 · {Esc} 取消"
             } else {
-                "Tab/↑↓ 切换字段 · Enter 登录 · Esc 取消"
+                "{Tab} / {↑↓} 切换字段 · {Enter} 登录 · {Esc} 取消"
             };
-            lines.push(Line::from(Span::styled(
-                hint,
-                Style::default().fg(Color::DarkGray),
-            )));
+            lines.push(hint_text_styled(hint, Style::default().fg(Color::DarkGray)));
             lines
         }
         LoginState::BrowserPicker {
@@ -323,9 +319,7 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
                 Line::from(""),
                 Line::from(Span::styled(
                     format!("检测到本机浏览器 Cookie · {}", platform.display_name()),
-                    Style::default()
-                        .fg(Color::Black)
-                        .add_modifier(Modifier::BOLD),
+                    Style::default().fg(LOGIN_FG).add_modifier(Modifier::BOLD),
                 ))
                 .alignment(Alignment::Center),
                 Line::from(Span::styled(
@@ -351,11 +345,9 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
                     lines.push(Line::from(Span::styled(
                         format!("{marker}{}. {}", position + 1, source.display_name()),
                         if selected {
-                            Style::default()
-                                .fg(Color::Black)
-                                .add_modifier(Modifier::BOLD)
+                            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)
                         } else {
-                            Style::default().fg(Color::Black)
+                            Style::default().fg(LOGIN_FG)
                         },
                     )));
                 }
@@ -369,10 +361,10 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
                 lines.push(Line::from(""));
             }
             lines.push(
-                Line::from(Span::styled(
-                    "↑/↓ 或 j/k 选择 · Enter 导入 · r 重新识别 · Esc 返回 · q 退出",
+                hint_text_styled(
+                    "{↑/↓} 或 {j/k} 选择 · {Enter} 导入 · {r} 重新识别 · {Esc} 返回 · {q} 退出",
                     Style::default().fg(Color::DarkGray),
-                ))
+                )
                 .alignment(Alignment::Center),
             );
             lines
@@ -385,64 +377,57 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
             Line::from(""),
             Line::from(Span::styled(
                 format!("{} {status}", spinner(app.tick_count)),
-                Style::default().fg(Color::Black),
+                Style::default().fg(LOGIN_FG),
             )),
             Line::from(Span::styled(
                 format!("{} · {}", platform.display_name(), action.note()),
-                Style::default().fg(Color::Black),
+                Style::default().fg(LOGIN_FG),
             )),
-            Line::from(Span::styled(
-                "Esc 取消；完成后自动刷新平台状态",
+            hint_text_styled(
+                "{Esc} 取消；完成后自动刷新平台状态",
                 Style::default().fg(Color::DarkGray),
-            )),
+            ),
         ],
         LoginState::Starting { status } => vec![
             Line::from(""),
             Line::from(Span::styled(
                 format!("{} {status}", spinner(app.tick_count)),
-                Style::default().fg(Color::Black),
+                Style::default().fg(LOGIN_FG),
             )),
             Line::from(Span::styled(
                 app.login_flow.hint(),
-                Style::default().fg(Color::Black),
+                Style::default().fg(LOGIN_FG),
             )),
-            Line::from(Span::styled(
-                "需要联网，最多等待 20 秒；Esc 取消",
+            hint_text_styled(
+                "需要联网，最多等待 20 秒；{Esc} 取消",
                 Style::default().fg(Color::DarkGray),
-            )),
+            ),
         ],
         LoginState::WaitingImage { path, status } => vec![
             Line::from(""),
             Line::from(Span::styled(
                 "二维码已打开",
-                Style::default()
-                    .fg(Color::Black)
-                    .add_modifier(Modifier::BOLD),
+                Style::default().fg(LOGIN_FG).add_modifier(Modifier::BOLD),
             )),
             Line::from(Span::styled(status.clone(), login_status_style(status))),
-            Line::from(Span::styled(
-                path.clone(),
-                Style::default().fg(Color::Black),
-            )),
+            Line::from(Span::styled(path.clone(), Style::default().fg(LOGIN_FG))),
             Line::from(Span::styled(
                 "若未自动打开，请手动打开上面的图片文件后扫码",
                 Style::default().fg(Color::DarkGray),
             )),
-            Line::from(Span::styled(
-                format!("{} · r 重新获取 · Esc 取消", app.login_flow.hint()),
+            hint_text_styled(
+                &format!("{} · {{r}} 重新获取 · {{Esc}} 取消", app.login_flow.hint()),
                 Style::default().fg(Color::DarkGray),
-            )),
+            ),
         ],
         LoginState::Waiting { qr, url, status } if !can_show_qr => vec![
             Line::from(""),
             Line::from(Span::styled(
                 "终端空间不足，无法完整显示二维码",
-                Style::default()
-                    .fg(Color::Black)
-                    .add_modifier(Modifier::BOLD),
+                Style::default().fg(LOGIN_FG).add_modifier(Modifier::BOLD),
             )),
             Line::from(Span::styled(status.clone(), login_status_style(status))),
-            Line::from(Span::styled(url.clone(), Style::default().fg(Color::Black))),
+            Line::from(Span::styled(url.clone(), Style::default().fg(LOGIN_FG))),
             Line::from(Span::styled(
                 app.login_flow.hint(),
                 Style::default().fg(Color::DarkGray),
@@ -458,7 +443,7 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
             for line in qr {
                 lines.push(Line::from(Span::styled(
                     line.clone(),
-                    Style::default().fg(Color::Black),
+                    Style::default().fg(QR_FG).bg(QR_BG),
                 )));
             }
             if !full {
@@ -469,7 +454,7 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
                 return frame.render_widget(
                     Paragraph::new(Text::from(lines))
                         .block(block)
-                        .style(Style::default().bg(Color::White))
+                        .style(Style::default().bg(LOGIN_BG))
                         .alignment(Alignment::Center)
                         .wrap(Wrap { trim: false }),
                     modal,
@@ -482,30 +467,25 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
             )));
             lines.push(Line::from(Span::styled(
                 url.clone(),
-                Style::default().fg(Color::Black),
+                Style::default().fg(LOGIN_FG),
             )));
-            lines.push(Line::from(Span::styled(
-                format!("{} · r 重新获取 · Esc 取消", app.login_flow.hint()),
+            lines.push(hint_text_styled(
+                &format!("{} · {{r}} 重新获取 · {{Esc}} 取消", app.login_flow.hint()),
                 Style::default().fg(Color::DarkGray),
-            )));
+            ));
             lines
         }
         LoginState::Success(message) => vec![
             Line::from(""),
             Line::from(Span::styled(
                 "✓ 登录成功",
-                Style::default()
-                    .fg(Color::Black)
-                    .add_modifier(Modifier::BOLD),
+                Style::default().fg(OK).add_modifier(Modifier::BOLD),
             )),
-            Line::from(Span::styled(
-                message.clone(),
-                Style::default().fg(Color::Black),
-            )),
-            Line::from(Span::styled(
-                "平台状态已刷新；Esc 关闭 · r 重新登录",
+            Line::from(Span::styled(message.clone(), Style::default().fg(LOGIN_FG))),
+            hint_text_styled(
+                "平台状态已刷新；{Esc} 关闭 · {r} 重新登录",
                 Style::default().fg(Color::DarkGray),
-            )),
+            ),
         ],
         LoginState::Expired(error) => vec![
             Line::from(""),
@@ -513,14 +493,11 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
                 "二维码已过期",
                 Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
             )),
-            Line::from(Span::styled(
-                error.clone(),
-                Style::default().fg(Color::Black),
-            )),
-            Line::from(Span::styled(
-                "r 重新获取 · Esc 关闭",
+            Line::from(Span::styled(error.clone(), Style::default().fg(LOGIN_FG))),
+            hint_text_styled(
+                "{r} 重新获取 · {Esc} 关闭",
                 Style::default().fg(Color::DarkGray),
-            )),
+            ),
         ],
         LoginState::Failed(error) => vec![
             Line::from(""),
@@ -528,21 +505,18 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
                 "登录失败",
                 Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
             )),
-            Line::from(Span::styled(
-                error.clone(),
-                Style::default().fg(Color::Black),
-            )),
-            Line::from(Span::styled(
-                "r 重试 · Esc 关闭",
+            Line::from(Span::styled(error.clone(), Style::default().fg(LOGIN_FG))),
+            hint_text_styled(
+                "{r} 重试 · {Esc} 关闭",
                 Style::default().fg(Color::DarkGray),
-            )),
+            ),
         ],
     };
 
     frame.render_widget(
         Paragraph::new(Text::from(lines))
             .block(block)
-            .style(Style::default().bg(Color::White))
+            .style(Style::default().bg(LOGIN_BG))
             .alignment(if is_picker {
                 Alignment::Left
             } else {

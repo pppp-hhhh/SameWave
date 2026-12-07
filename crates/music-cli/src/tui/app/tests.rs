@@ -653,6 +653,133 @@ fn playlist_detail_selection_and_back_are_independent() {
 }
 
 #[test]
+fn ctrl_a_in_playlist_detail_queues_all_tracks() {
+    let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    app.focus = Focus::Results;
+    app.playlist_browser = PlaylistBrowser::Detail;
+    app.playlist_origin = PlaylistBrowser::Mine;
+    app.playlist_tracks = vec![
+        test_track(PlatformId::Netease, "ne-1"),
+        test_track(PlatformId::Netease, "ne-2"),
+        test_track(PlatformId::Netease, "ne-3"),
+    ];
+    app.queue.push(test_track(PlatformId::Netease, "ne-0"));
+
+    app.handle_key(
+        KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL),
+        &tx,
+    );
+
+    assert_eq!(app.queue.len(), 4);
+    assert_eq!(app.queue_index, 1);
+    assert_eq!(
+        app.queue.items()[1].source_id.as_str(),
+        "ne-1",
+        "整单入队后应选中第一首新曲目"
+    );
+    assert_eq!(
+        app.queue.items()[3].source_id.as_str(),
+        "ne-3",
+        "整单入队应保持歌单顺序"
+    );
+    assert!(app
+        .logs
+        .last()
+        .is_some_and(|log| log.contains("3 首") && log.contains("播放队列")));
+}
+
+#[test]
+fn plain_a_in_playlist_detail_still_queues_one_track() {
+    let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    app.focus = Focus::Results;
+    app.playlist_browser = PlaylistBrowser::Detail;
+    app.playlist_tracks = vec![
+        test_track(PlatformId::Netease, "ne-1"),
+        test_track(PlatformId::Netease, "ne-2"),
+    ];
+
+    app.handle_key(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE), &tx);
+
+    assert_eq!(app.queue.len(), 1);
+    assert_eq!(app.queue.items()[0].source_id.as_str(), "ne-1");
+}
+
+#[test]
+fn playlist_detail_queue_all_intent_queues_when_loaded() {
+    let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
+    let playlist = test_playlist("3778678", "热歌榜");
+    let detail = PlaylistDetail {
+        playlist,
+        description: None,
+        tags: Vec::new(),
+        subscribed: false,
+        is_private: false,
+        creator_id: None,
+        play_count: None,
+        track_ids: vec!["ne-1".into(), "ne-2".into()],
+        tracks: Vec::new(),
+    };
+
+    app.on_playlist_detail_done(
+        0,
+        PlaylistDetailIntent::QueueAll,
+        Ok((
+            detail,
+            vec![
+                test_track(PlatformId::Netease, "ne-1"),
+                test_track(PlatformId::Netease, "ne-2"),
+            ],
+        )),
+    );
+
+    assert_eq!(app.playlist_browser, PlaylistBrowser::Detail);
+    assert_eq!(app.queue.len(), 2);
+    assert_eq!(app.queue_index, 0);
+    assert!(app
+        .logs
+        .iter()
+        .any(|log| log.contains("已把歌单「热歌榜」的 2 首加入播放队列")));
+}
+
+#[test]
+fn ctrl_r_in_playlist_detail_replaces_queue() {
+    let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    app.focus = Focus::Results;
+    app.playlist_browser = PlaylistBrowser::Detail;
+    app.playlist_origin = PlaylistBrowser::Mine;
+    app.playlist_tracks = vec![
+        test_track(PlatformId::Netease, "ne-8"),
+        test_track(PlatformId::Netease, "ne-9"),
+    ];
+    app.queue.push(test_track(PlatformId::Netease, "ne-old"));
+    app.queue.push(test_track(PlatformId::Netease, "ne-older"));
+
+    app.handle_key(
+        KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL),
+        &tx,
+    );
+
+    assert_eq!(app.queue.len(), 2);
+    assert_eq!(app.queue_index, 0);
+    assert_eq!(app.queue.current_index(), Some(0));
+    assert_eq!(
+        app.queue
+            .items()
+            .iter()
+            .map(|track| track.source_id.as_str())
+            .collect::<Vec<_>>(),
+        ["ne-8", "ne-9"]
+    );
+    assert!(app
+        .logs
+        .last()
+        .is_some_and(|log| log.contains("替换播放队列") && log.contains("2 首")));
+}
+
+#[test]
 fn tab_from_playlist_detail_shows_queue_and_returns_to_tracks() {
     let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
@@ -837,7 +964,7 @@ fn playlist_detail_result_updates_browser() {
     };
     let tracks = vec![test_track(PlatformId::Netease, "ne-1")];
 
-    app.on_playlist_detail_done(0, Ok((detail, tracks)));
+    app.on_playlist_detail_done(0, PlaylistDetailIntent::View, Ok((detail, tracks)));
 
     assert!(!app.playlist_detail_loading);
     assert_eq!(app.playlist_tracks.len(), 1);
@@ -866,6 +993,7 @@ fn playlist_detail_reports_unavailable_track_count() {
 
     app.on_playlist_detail_done(
         0,
+        PlaylistDetailIntent::View,
         Ok((detail, vec![test_track(PlatformId::Netease, "ne-1")])),
     );
 
@@ -928,12 +1056,43 @@ async fn daily_and_liked_views_and_red_heart_work() {
     assert_eq!(app.track_browser, TrackBrowser::Hidden);
 }
 
+#[tokio::test]
+async fn red_heart_works_from_search_results_and_playlist_tracks() {
+    let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    app.focus = Focus::Results;
+    app.platform_scope = Some(PlatformId::Netease);
+    app.search_items = vec![SearchItem::Track(test_track(PlatformId::Netease, "ne-1"))];
+
+    app.handle_key(KeyEvent::new(KeyCode::Char('L'), KeyModifiers::NONE), &tx);
+    assert!(app.track_like_running);
+    let event = tokio::time::timeout(Duration::from_secs(1), rx.recv())
+        .await
+        .expect("搜索结果红心任务应及时返回")
+        .expect("应收到红心事件");
+    app.handle_event(event, &tx);
+    assert!(!app.track_like_running);
+
+    app.playlist_browser = PlaylistBrowser::Detail;
+    app.playlist_tracks = vec![test_track(PlatformId::Netease, "ne-1")];
+    app.playlist_track_index = 0;
+    app.handle_key(KeyEvent::new(KeyCode::Char('L'), KeyModifiers::NONE), &tx);
+    assert!(app.track_like_running);
+    let event = tokio::time::timeout(Duration::from_secs(1), rx.recv())
+        .await
+        .expect("歌单曲目红心任务应及时返回")
+        .expect("应收到红心事件");
+    app.handle_event(event, &tx);
+    assert!(!app.track_like_running);
+}
+
 #[test]
 fn playlist_management_prompt_opens_and_cancels() {
     let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     app.focus = Focus::Results;
     app.playlist_browser = PlaylistBrowser::Detail;
+    app.playlist_origin = PlaylistBrowser::Mine;
     app.selected_playlist = Some(PlaylistDetail {
         playlist: test_playlist("3778678", "热歌榜"),
         description: Some("测试描述".into()),
@@ -952,11 +1111,47 @@ fn playlist_management_prompt_opens_and_cancels() {
         app.playlist_prompt,
         Some(PlaylistPromptKind::Rename { .. })
     ));
-    assert_eq!(app.playlist_prompt_input, "热歌榜");
+    assert_eq!(app.playlist_prompt_input.as_str(), "热歌榜");
 
     app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), &tx);
     assert_eq!(app.mode, Mode::Normal);
     assert!(app.playlist_prompt.is_none());
+}
+
+#[test]
+fn only_my_playlists_show_edit_prompts() {
+    let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    app.focus = Focus::Results;
+    app.playlist_browser = PlaylistBrowser::Detail;
+    app.playlist_origin = PlaylistBrowser::Search;
+    app.selected_playlist = Some(PlaylistDetail {
+        playlist: test_playlist("201", "别人的歌单"),
+        description: None,
+        tags: Vec::new(),
+        subscribed: false,
+        is_private: false,
+        creator_id: Some("7".into()),
+        play_count: None,
+        track_ids: Vec::new(),
+        tracks: Vec::new(),
+    });
+
+    assert!(!app.can_manage_current_playlist());
+    app.handle_key(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::NONE), &tx);
+    assert!(app.playlist_prompt.is_none());
+    assert!(app
+        .logs
+        .last()
+        .is_some_and(|log| log.contains("他人的歌单")));
+
+    app.playlist_origin = PlaylistBrowser::Mine;
+    assert!(app.can_manage_current_playlist());
+    app.handle_key(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::NONE), &tx);
+    assert!(matches!(
+        app.playlist_prompt,
+        Some(PlaylistPromptKind::Rename { .. })
+    ));
 }
 
 #[test]
@@ -1896,7 +2091,7 @@ fn login_picker_lists_platforms_then_methods() {
                 music_adapter::netease::auth::LOGIN_METHOD_MOBILE_PASSWORD
             );
             assert_eq!(form.fields.len(), 3);
-            assert_eq!(form.fields[1].value, "86");
+            assert_eq!(form.fields[1].value.as_str(), "86");
         }
         _ => panic!("手机号密码应打开 TUI 登录表单"),
     }
@@ -1970,8 +2165,8 @@ fn netease_password_form_builds_requests_and_validates_fields() {
         .find(|method| method.id == music_adapter::netease::auth::LOGIN_METHOD_MOBILE_PASSWORD)
         .expect("手机号密码方式");
     let mut form = LoginForm::for_method(PlatformId::Netease, method).expect("应支持表单");
-    form.fields[0].value = "13800000000".into();
-    form.fields[2].value = "secret".into();
+    form.fields[0].value.set("13800000000");
+    form.fields[2].value.set("secret");
     match form.into_request().expect("表单应通过校验") {
         LoginRequest::CellphonePassword {
             phone,
@@ -1991,8 +2186,8 @@ fn netease_password_form_builds_requests_and_validates_fields() {
         .find(|method| method.id == music_adapter::netease::auth::LOGIN_METHOD_EMAIL_PASSWORD)
         .expect("邮箱密码方式");
     let mut form = LoginForm::for_method(PlatformId::Netease, method).expect("应支持表单");
-    form.fields[0].value = "someone@163.com".into();
-    form.fields[1].value = "secret".into();
+    form.fields[0].value.set("someone@163.com");
+    form.fields[1].value.set("secret");
     match form.into_request().expect("邮箱表单应通过校验") {
         LoginRequest::EmailPassword { email, password } => {
             assert_eq!(email, "someone@163.com");
@@ -2006,8 +2201,8 @@ fn netease_password_form_builds_requests_and_validates_fields() {
         .find(|method| method.id == music_adapter::netease::auth::LOGIN_METHOD_EMAIL_PASSWORD)
         .expect("邮箱密码方式");
     let mut form = LoginForm::for_method(PlatformId::Netease, method).expect("应支持表单");
-    form.fields[0].value = "not-an-email".into();
-    form.fields[1].value = "secret".into();
+    form.fields[0].value.set("not-an-email");
+    form.fields[1].value.set("secret");
     assert!(form.into_request().is_err());
 }
 
@@ -2019,8 +2214,8 @@ fn kugou_captcha_form_builds_request() {
         .expect("酷狗手机验证码方式");
     let mut form =
         LoginForm::for_method(PlatformId::Kugou, method).expect("酷狗短信登录应支持表单");
-    form.fields[0].value = "13800000000".into();
-    form.fields[1].value = "123456".into();
+    form.fields[0].value.set("13800000000");
+    form.fields[1].value.set("123456");
     match form.into_request().expect("表单应通过校验") {
         LoginRequest::KugouCellphoneCaptcha { phone, captcha } => {
             assert_eq!(phone, "13800000000");
@@ -2236,9 +2431,9 @@ fn login_form_cycles_fields_and_keeps_password_masked() {
     app.handle_key(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE), &tx);
     match &app.login {
         LoginState::Form { form } => {
-            assert_eq!(form.fields[0].value, "1");
+            assert_eq!(form.fields[0].value.as_str(), "1");
             assert_eq!(form.focus, 2);
-            assert_eq!(form.fields[2].value, "p");
+            assert_eq!(form.fields[2].value.as_str(), "p");
             assert!(form.fields[2].secret);
         }
         _ => panic!("应保持登录表单"),

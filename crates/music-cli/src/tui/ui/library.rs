@@ -15,25 +15,19 @@ pub(super) fn draw_track_header(frame: &mut Frame, area: Rect, app: &App) {
         track_view_label(app.track_browser),
         app.playlist_platform.display_name()
     );
-    let (text, style) = if app.track_list_loading {
-        (
+    let line = if app.track_list_loading {
+        Line::from(Span::styled(
             format!("{} 加载中…", spinner(app.tick_count)),
             Style::default().fg(ACCENT),
-        )
+        ))
     } else {
-        (
-            "y 每日推荐 · H 喜欢列表 · L 红心 · u 刷新 · Esc 关闭".to_string(),
-            Style::default().fg(DIM),
-        )
+        hint_text("{y} 每日推荐 · {H} 喜欢列表 · {L} 红心 · {u} 刷新 · {Esc} 关闭")
     };
     let block = Block::default()
         .borders(Borders::ALL)
         .border_style(Style::default().fg(ACCENT))
         .title(title);
-    frame.render_widget(
-        Paragraph::new(Line::from(text)).block(block).style(style),
-        area,
-    );
+    frame.render_widget(Paragraph::new(line).block(block), area);
 }
 
 pub(super) fn draw_track_list(frame: &mut Frame, area: Rect, app: &App) {
@@ -129,24 +123,24 @@ pub(super) fn draw_local_header(frame: &mut Frame, area: Rect, app: &App) {
         .map(|library| library.len())
         .unwrap_or(app.local_tracks.len());
     let title = format!("本地音乐  {}/{} 首", app.local_tracks.len(), total);
-    let (text, style) = if app.mode == Mode::LocalSearchInput {
-        (
-            format!("搜索: {}█  Enter 确认 · Esc 取消", app.local_input),
+    let line = if app.mode == Mode::LocalSearchInput {
+        hint_text_styled(
+            &format!(
+                "搜索: {}  {{Enter}} 确认 · {{Esc}} 取消",
+                app.local_input.display()
+            ),
             Style::default().fg(ACCENT),
         )
     } else if !app.local_query.trim().is_empty() {
-        (
-            format!(
-                "过滤「{}」 · o 文件夹 · / 搜索 · u 刷新 · Esc 关闭",
+        hint_text_styled(
+            &format!(
+                "过滤「{}」 · {{o}} 文件夹 · {{/}} 搜索 · {{u}} 刷新 · {{Esc}} 关闭",
                 app.local_query
             ),
             Style::default().fg(WARN),
         )
     } else {
-        (
-            "o 文件夹 · / 搜索 · u 刷新 · Enter 播放 · a 入队 · Esc 关闭".to_string(),
-            Style::default().fg(DIM),
-        )
+        hint_text("{o} 文件夹 · {/} 搜索 · {u} 刷新 · {Enter} 播放 · {a} 入队 · {Esc} 关闭")
     };
     let (scan_text, scan_style) = if app.local_scanning {
         (
@@ -201,11 +195,7 @@ pub(super) fn draw_local_header(frame: &mut Frame, area: Rect, app: &App) {
         .border_style(Style::default().fg(ACCENT))
         .title(title);
     frame.render_widget(
-        Paragraph::new(vec![
-            Line::from(Span::styled(text, style)),
-            Line::from(Span::styled(scan_text, scan_style)),
-        ])
-        .block(block),
+        Paragraph::new(vec![line, Line::from(Span::styled(scan_text, scan_style))]).block(block),
         area,
     );
 }
@@ -231,14 +221,14 @@ pub(super) fn draw_local_list(frame: &mut Frame, area: Rect, app: &App) {
         let hint = if app.local_scanning {
             format!("{} 正在扫描音乐文件夹…", spinner(app.tick_count))
         } else if app.local_library.is_none() {
-            "索引未加载；按 u 重试，或按 o 选择音乐文件夹扫描".to_string()
+            "索引未加载；按 {u} 重试，或按 {o} 选择音乐文件夹扫描".to_string()
         } else if !app.local_query.trim().is_empty() {
-            "没有匹配的本地曲目；按 / 修改关键词，Esc 关闭本地库".to_string()
+            "没有匹配的本地曲目；按 {/} 修改关键词，{Esc} 关闭本地库".to_string()
         } else {
-            "本地库为空；按 o 选择音乐文件夹并扫描".to_string()
+            "本地库为空；按 {o} 选择音乐文件夹并扫描".to_string()
         };
         frame.render_widget(
-            Paragraph::new(Line::from(Span::styled(hint, Style::default().fg(DIM))))
+            Paragraph::new(hint_text(&hint))
                 .block(block)
                 .alignment(Alignment::Center),
             area,
@@ -341,21 +331,18 @@ pub(super) fn draw_local_directory_picker(frame: &mut Frame, area: Rect, app: &A
                 Span::styled("当前  ", Style::default().fg(DIM)),
                 Span::styled(path, Style::default().fg(Color::White)),
             ]),
-            Line::from(Span::styled(
-                "Enter 进入 · Space 扫描选中 · s 扫描当前 · h 上一级",
+            hint_text_styled(
+                "{Enter} 进入 · {Space} 扫描选中 · {s} 扫描当前 · {h} 上一级",
                 Style::default().fg(WARN),
-            )),
+            ),
         ]),
         chunks[0],
     );
 
     if picker.entries.is_empty() {
         frame.render_widget(
-            Paragraph::new(Line::from(Span::styled(
-                "没有可进入的子文件夹；按 s 扫描当前目录",
-                Style::default().fg(DIM),
-            )))
-            .alignment(Alignment::Center),
+            Paragraph::new(hint_text("没有可进入的子文件夹；按 {s} 扫描当前目录"))
+                .alignment(Alignment::Center),
             chunks[1],
         );
     } else {
@@ -392,10 +379,7 @@ pub(super) fn draw_local_directory_picker(frame: &mut Frame, area: Rect, app: &A
                 "扫描会递归导入该文件夹下的音频，并写入本地索引。",
                 Style::default().fg(DIM),
             )),
-            Line::from(Span::styled(
-                "r 刷新目录 · Esc 返回本地库",
-                Style::default().fg(DIM),
-            )),
+            hint_text("{r} 刷新目录 · {Esc} 返回本地库"),
         ]),
         chunks[2],
     );

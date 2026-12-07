@@ -43,6 +43,7 @@ impl PlayQueue {
     pub fn insert_next(&mut self, track: Track) -> usize;
     pub fn remove(&mut self, index: usize) -> Option<Track>;
     pub fn clear(&mut self);
+    pub fn replace_all(&mut self, tracks: Vec<Track>);
     pub fn restore(
         items: Vec<Track>,
         current: Option<usize>,
@@ -60,6 +61,8 @@ impl PlayQueue {
 
 - `push` 在空队列时自动选中第一首；`insert_next` 插到当前曲目之后。
 - `restore` 从持久化会话恢复完整队列；越界的当前项会被丢弃。
+- `replace_all` 用新曲目整体替换队列并选中第一首，保留循环与随机设置；
+  空输入等价于清空。
 - `select` 使用 `Track::key()`（`source:source_id`）。
 - `replace_current` 用于换源后保持队列位置不变。
 - 随机模式只影响 `next`，`prev` 仍按列表顺序回退。

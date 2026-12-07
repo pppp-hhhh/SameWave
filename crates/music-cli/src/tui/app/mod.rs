@@ -28,6 +28,7 @@ use tokio::task::JoinHandle;
 const LOGIN_START_WATCHDOG: Duration = Duration::from_secs(25);
 
 mod catalog;
+mod input;
 mod library;
 mod login;
 mod playback;
@@ -37,6 +38,7 @@ mod service;
 mod state;
 mod system;
 
+pub(crate) use input::TextInput;
 pub(crate) use state::*;
 
 pub(crate) struct App {
@@ -54,7 +56,7 @@ pub(crate) struct App {
     pub mode: Mode,
     pub focus: Focus,
     pub query: String,
-    pub input: String,
+    pub input: TextInput,
     /// 本次统一搜索的全部结果；按 `source` 拆分到三列展示。
     pub search_items: Vec<SearchItem>,
     /// 全局平台作用域；`None` 表示全部平台。
@@ -71,7 +73,7 @@ pub(crate) struct App {
     pub catalog_browser: CatalogBrowser,
     pub catalog_origin: CatalogBrowser,
     pub catalog_query: String,
-    pub catalog_input: String,
+    pub catalog_input: TextInput,
     pub catalog_results: Vec<CatalogItem>,
     pub catalog_index: usize,
     pub selected_album: Option<AlbumDetail>,
@@ -89,7 +91,7 @@ pub(crate) struct App {
     pub playlist_origin: PlaylistBrowser,
     pub playlist_platform: PlatformId,
     pub playlist_query: String,
-    pub playlist_input: String,
+    pub playlist_input: TextInput,
     pub playlist_results: Vec<Playlist>,
     pub playlist_index: usize,
     pub selected_playlist: Option<PlaylistDetail>,
@@ -99,7 +101,7 @@ pub(crate) struct App {
     pub playlist_detail_loading: bool,
     pub playlist_action_running: bool,
     pub playlist_prompt: Option<PlaylistPromptKind>,
-    pub playlist_prompt_input: String,
+    pub playlist_prompt_input: TextInput,
 
     pub track_browser: TrackBrowser,
     pub track_list: Vec<Track>,
@@ -113,7 +115,7 @@ pub(crate) struct App {
     pub local_tracks: Vec<music_local::LocalTrack>,
     pub local_index: usize,
     pub local_query: String,
-    pub local_input: String,
+    pub local_input: TextInput,
     pub local_index_path: Option<PathBuf>,
     pub local_directory: Option<LocalDirectoryPicker>,
     pub local_scanning: bool,
@@ -188,7 +190,7 @@ impl App {
             mode: Mode::Normal,
             focus: Focus::Queue,
             query: options.initial_query.clone().unwrap_or_default(),
-            input: String::new(),
+            input: TextInput::default(),
             search_items: Vec::new(),
             platform_scope,
             scope_locked,
@@ -199,7 +201,7 @@ impl App {
             catalog_browser: CatalogBrowser::Hidden,
             catalog_origin: CatalogBrowser::AlbumSearch,
             catalog_query: String::new(),
-            catalog_input: String::new(),
+            catalog_input: TextInput::default(),
             catalog_results: Vec::new(),
             catalog_index: 0,
             selected_album: None,
@@ -216,7 +218,7 @@ impl App {
             playlist_origin: PlaylistBrowser::Search,
             playlist_platform,
             playlist_query: String::new(),
-            playlist_input: String::new(),
+            playlist_input: TextInput::default(),
             playlist_results: Vec::new(),
             playlist_index: 0,
             selected_playlist: None,
@@ -226,7 +228,7 @@ impl App {
             playlist_detail_loading: false,
             playlist_action_running: false,
             playlist_prompt: None,
-            playlist_prompt_input: String::new(),
+            playlist_prompt_input: TextInput::default(),
             track_browser: TrackBrowser::Hidden,
             track_list: Vec::new(),
             track_index: 0,
@@ -238,7 +240,7 @@ impl App {
             local_tracks: Vec::new(),
             local_index: 0,
             local_query: String::new(),
-            local_input: String::new(),
+            local_input: TextInput::default(),
             local_index_path: music_local::default_index_path(),
             local_directory: None,
             local_scanning: false,
@@ -444,7 +446,7 @@ impl App {
             ));
         }
         if let Some(query) = self.initial_query.take().filter(|q| !q.trim().is_empty()) {
-            self.input = query.clone();
+            self.input.set(query.clone());
             self.start_search(query, tx);
         }
     }
@@ -479,9 +481,11 @@ impl App {
                 keyword,
                 result,
             } => self.on_playlist_list_done(seq, view, keyword, result),
-            AppEvent::PlaylistDetailDone { seq, result } => {
-                self.on_playlist_detail_done(seq, result)
-            }
+            AppEvent::PlaylistDetailDone {
+                seq,
+                intent,
+                result,
+            } => self.on_playlist_detail_done(seq, intent, result),
             AppEvent::PlaylistActionDone {
                 seq,
                 mutation,
@@ -634,28 +638,6 @@ impl App {
         }
     }
 
-    /// 四处文本输入共用的编辑逻辑：退格、Ctrl+U 清空、普通字符追加。
-    fn edit_text(input: &mut String, key: &KeyEvent) -> bool {
-        match key.code {
-            KeyCode::Backspace => {
-                input.pop();
-                true
-            }
-            KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                input.clear();
-                true
-            }
-            KeyCode::Char(c)
-                if !key.modifiers.contains(KeyModifiers::CONTROL)
-                    && !key.modifiers.contains(KeyModifiers::ALT) =>
-            {
-                input.push(c);
-                true
-            }
-            _ => false,
-        }
-    }
-
     fn handle_normal_key(&mut self, key: KeyEvent, tx: &UnboundedSender<AppEvent>) {
         if self.show_help && matches!(key.code, KeyCode::Esc | KeyCode::Char('?')) {
             self.show_help = false;
@@ -707,7 +689,7 @@ impl App {
             KeyCode::Char('/') => {
                 self.local_browser = LocalBrowser::Hidden;
                 self.mode = Mode::SearchInput;
-                self.input = self.query.clone();
+                self.input.set(self.query.clone());
                 self.focus = Focus::Results;
             }
             KeyCode::Char('F') => self.open_local_browser(),
@@ -731,7 +713,9 @@ impl App {
             KeyCode::Home | KeyCode::Char('g') => self.select_edge(false),
             KeyCode::End | KeyCode::Char('G') => self.select_edge(true),
             KeyCode::Enter => self.play_selected(tx),
-            KeyCode::Char('a') => self.add_selected_to_queue(),
+            KeyCode::Char('a') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.add_selected_to_queue()
+            }
             KeyCode::Char('d') => self.remove_selected_from_queue(tx),
             KeyCode::Char(' ') => self.toggle_playback(tx),
             KeyCode::Char('n') => self.next_track(tx),
@@ -742,6 +726,7 @@ impl App {
             KeyCode::Char('-') => self.adjust_volume(-0.05),
             KeyCode::Char('r') => self.replay_current(tx),
             KeyCode::Char('l') => self.open_login_picker(tx),
+            KeyCode::Char('L') => self.toggle_like_selected_or_playing(tx),
             KeyCode::Char('s') => {
                 let shuffle = self.queue.toggle_shuffle();
                 self.log(if shuffle {

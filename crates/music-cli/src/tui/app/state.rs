@@ -1,5 +1,6 @@
 //! TUI 状态模型、登录表单与后台事件定义。
 
+use super::TextInput;
 use crate::browser_cookie::BrowserCookieSource;
 use anyhow::Result;
 use crossterm::event::KeyEvent;
@@ -48,6 +49,7 @@ pub(crate) enum AppEvent {
     },
     PlaylistDetailDone {
         seq: u64,
+        intent: PlaylistDetailIntent,
         result: Result<(PlaylistDetail, Vec<Track>), String>,
     },
     PlaylistActionDone {
@@ -132,6 +134,17 @@ pub(crate) enum PlaylistBrowser {
     Square,
     Toplist,
     Detail,
+}
+
+/// 打开歌单详情后的动作。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PlaylistDetailIntent {
+    /// 只浏览详情，由用户逐首操作。
+    View,
+    /// 详情加载完成后把整张歌单加入播放队列。
+    QueueAll,
+    /// 详情加载完成后用整张歌单替换播放队列。
+    ReplaceQueue,
 }
 
 /// 账号级曲目浏览层：每日推荐与“我喜欢的音乐”。
@@ -689,7 +702,7 @@ pub(crate) enum LoginFieldKind {
 #[derive(Clone)]
 pub(crate) struct LoginField {
     pub label: &'static str,
-    pub value: String,
+    pub value: TextInput,
     pub kind: LoginFieldKind,
     pub secret: bool,
 }
@@ -698,7 +711,7 @@ impl LoginField {
     fn new(label: &'static str, value: impl Into<String>, kind: LoginFieldKind) -> Self {
         Self {
             label,
-            value: value.into(),
+            value: TextInput::new(value),
             kind,
             secret: kind == LoginFieldKind::Password,
         }
@@ -878,7 +891,7 @@ impl LoginForm {
         self.fields
             .iter_mut()
             .find(|field| field.kind == kind)
-            .map(|field| std::mem::take(&mut field.value))
+            .map(|field| field.value.take())
             .unwrap_or_default()
     }
 

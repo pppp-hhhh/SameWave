@@ -29,16 +29,16 @@ pub(super) fn draw_catalog_search_box(frame: &mut Frame, area: Rect, app: &App) 
         CatalogBrowser::MvDetail => "MV 详情".to_string(),
         CatalogBrowser::Hidden => format!("{label}搜索"),
     };
-    let (text, style) = if editing {
-        (
-            format!("{}█", app.catalog_input),
+    let line = if editing {
+        Line::from(Span::styled(
+            app.catalog_input.display(),
             Style::default().fg(Color::White),
-        )
+        ))
     } else if app.catalog_loading || app.catalog_detail_loading {
-        (
+        Line::from(Span::styled(
             format!("{} 加载中…", spinner(app.tick_count)),
             Style::default().fg(ACCENT),
-        )
+        ))
     } else if app.catalog_browser.is_detail() {
         let name = app
             .selected_album
@@ -55,14 +55,14 @@ pub(super) fn draw_catalog_search_box(frame: &mut Frame, area: Rect, app: &App) 
                     .map(|detail| detail.mv.title.clone())
             })
             .unwrap_or_else(|| app.catalog_query.clone());
-        (name, Style::default().fg(Color::Gray))
+        Line::from(Span::styled(name, Style::default().fg(Color::Gray)))
     } else if app.catalog_query.is_empty() {
-        (
-            "按 / 统一搜索；V 搜 MV".to_string(),
-            Style::default().fg(DIM),
-        )
+        hint_text("按 {/} 统一搜索；{V} 搜 MV")
     } else {
-        (app.catalog_query.clone(), Style::default().fg(Color::Gray))
+        Line::from(Span::styled(
+            app.catalog_query.clone(),
+            Style::default().fg(Color::Gray),
+        ))
     };
     let border = if editing {
         Style::default().fg(ACCENT)
@@ -77,10 +77,7 @@ pub(super) fn draw_catalog_search_box(frame: &mut Frame, area: Rect, app: &App) 
         } else {
             format!("{title} · V 搜 MV / / 统一搜索")
         });
-    frame.render_widget(
-        Paragraph::new(Line::from(text)).block(block).style(style),
-        area,
-    );
+    frame.render_widget(Paragraph::new(line).block(block), area);
 }
 
 pub(super) fn draw_catalog_results(frame: &mut Frame, area: Rect, app: &App) {
@@ -100,12 +97,12 @@ pub(super) fn draw_catalog_results(frame: &mut Frame, area: Rect, app: &App) {
         let hint = if app.catalog_loading {
             format!("{} 正在搜索{label}…", spinner(app.tick_count))
         } else if app.catalog_query.is_empty() {
-            "按 / 统一搜索；V 搜 MV".to_string()
+            "按 {/} 统一搜索；{V} 搜 MV".to_string()
         } else {
             format!("没有{label}结果")
         };
         frame.render_widget(
-            Paragraph::new(Line::from(Span::styled(hint, Style::default().fg(DIM))))
+            Paragraph::new(hint_text(&hint))
                 .block(block)
                 .alignment(Alignment::Center),
             area,
@@ -397,14 +394,14 @@ pub(super) fn draw_catalog_info(frame: &mut Frame, area: Rect, app: &App) {
         .border_style(Style::default().fg(DIM))
         .title("专辑 / 歌手 / MV 详情");
     frame.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            if app.catalog_detail_loading {
-                format!("{} 正在加载详情…", spinner(app.tick_count))
-            } else {
-                "没有详情，按 Esc 返回".into()
-            },
-            Style::default().fg(DIM),
-        )))
+        Paragraph::new(if app.catalog_detail_loading {
+            Line::from(Span::styled(
+                format!("{} 正在加载详情…", spinner(app.tick_count)),
+                Style::default().fg(DIM),
+            ))
+        } else {
+            hint_text("没有详情，按 {Esc} 返回")
+        })
         .block(block)
         .alignment(Alignment::Center),
         area,

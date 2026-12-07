@@ -332,16 +332,16 @@ impl App {
     pub(super) fn handle_search_key(&mut self, key: KeyEvent, tx: &UnboundedSender<AppEvent>) {
         match key.code {
             KeyCode::Enter => {
-                let keyword = self.input.clone();
+                let keyword = self.input.as_str().to_string();
                 self.mode = Mode::Normal;
                 self.start_search(keyword, tx);
             }
             KeyCode::Esc => {
                 self.mode = Mode::Normal;
-                self.input = self.query.clone();
+                self.input.set(self.query.clone());
             }
             _ => {
-                Self::edit_text(&mut self.input, &key);
+                self.input.handle_key(&key);
             }
         }
     }

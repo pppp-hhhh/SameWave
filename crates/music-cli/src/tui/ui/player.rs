@@ -21,10 +21,7 @@ pub(super) fn draw_now_playing(frame: &mut Frame, area: Rect, app: &App) {
                     "还没有开始播放",
                     Style::default().fg(Color::Gray),
                 )),
-                Line::from(Span::styled(
-                    "按 / 搜索，Enter 播放，a 加入队列",
-                    Style::default().fg(DIM),
-                )),
+                hint_text("按 {/} 搜索，{Enter} 播放，{a} 加入队列"),
             ])
             .block(block)
             .alignment(Alignment::Center),
@@ -267,28 +264,38 @@ pub(super) fn draw_progress(frame: &mut Frame, area: Rect, app: &App) {
 
 pub(super) fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
     let capabilities = app.capabilities_for(app.playlist_platform);
-    let mut hints = vec!["/ 统一搜索", "F 本地", "V MV", "p 歌单"];
+    let mut hints = vec![("/", "统一搜索"), ("F", "本地"), ("V", "MV"), ("p", "歌单")];
     if capabilities.my_playlists {
-        hints.push("m 我的");
+        hints.push(("m", "我的"));
     }
     if capabilities.playlist_square {
-        hints.push("f 广场");
+        hints.push(("f", "广场"));
     }
     if capabilities.toplist {
-        hints.push("t 榜单");
+        hints.push(("t", "榜单"));
     }
     if capabilities.daily_recommendations {
-        hints.push("y 每日");
+        hints.push(("y", "每日"));
     }
     if capabilities.liked_songs {
-        hints.push("H 喜欢");
+        hints.push(("H", "喜欢"));
     }
     if capabilities.liked_write {
-        hints.push("L 红心");
+        hints.push(("L", "红心"));
     }
-    hints.push("c 作用域");
-    let hints1 = hints.join("  ");
-    let hints2 = "Enter 播放/详情  n/b 切歌  [ ] 结果列  Tab 切换  l 登录  s/R 循环  +/- 音量  ? 帮助  q 退出";
+    hints.push(("c", "作用域"));
+    let hints1 = hint_line(&hints);
+    let hints2 = hint_line(&[
+        ("Enter", "播放/详情"),
+        ("n/b", "切歌"),
+        ("[ ]", "结果列"),
+        ("Tab", "切换"),
+        ("l", "登录"),
+        ("s/R", "循环"),
+        ("+/-", "音量"),
+        ("?", "帮助"),
+        ("q", "退出"),
+    ]);
     let status = if let Some(error) = app.error.as_deref() {
         Line::from(Span::styled(format!("! {error}"), Style::default().fg(BAD)))
     } else if app.local_scanning {
@@ -359,14 +366,7 @@ pub(super) fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
         ])
     };
 
-    frame.render_widget(
-        Paragraph::new(vec![
-            Line::from(Span::styled(hints1, Style::default().fg(DIM))),
-            Line::from(Span::styled(hints2, Style::default().fg(DIM))),
-            status,
-        ]),
-        area,
-    );
+    frame.render_widget(Paragraph::new(vec![hints1, hints2, status]), area);
 }
 
 pub(super) fn draw_help(frame: &mut Frame, area: Rect, app: &App) {
@@ -433,7 +433,7 @@ pub(super) fn draw_help(frame: &mut Frame, area: Rect, app: &App) {
         help_item("Esc", "热门专辑返回歌手；其余返回结果；再开关闭浏览"),
         help_line("账号曲目"),
         help_item("y / H", "打开每日推荐 / 我喜欢的音乐"),
-        help_item("L", "切换选中曲目的红心"),
+        help_item("L", "搜索结果、歌单曲目或播放队列中切换选中曲目的红心"),
         help_item("u", "刷新当前账号曲目列表"),
         help_item("Enter / a", "播放 / 加入播放队列"),
         help_item("Esc", "关闭账号曲目浏览"),
@@ -452,7 +452,9 @@ pub(super) fn draw_help(frame: &mut Frame, area: Rect, app: &App) {
         help_item("u", "刷新当前歌单列表或详情"),
         help_item("Enter", "歌单结果中打开详情；详情中直接播放"),
         help_item("j / k", "选择歌单或曲目"),
-        help_item("a", "把选中歌单曲目加入播放队列"),
+        help_item("a", "歌单列表直接整单追加；详情中把选中曲目加入队列"),
+        help_item("Ctrl+A", "歌单详情中把整张歌单追加到播放队列"),
+        help_item("Ctrl+R", "歌单列表/详情中用整张歌单替换播放队列"),
         help_item(
             "d / Delete / Tab",
             "d / Delete 仅用于播放队列；Tab 切换搜索结果与队列",
@@ -460,10 +462,10 @@ pub(super) fn draw_help(frame: &mut Frame, area: Rect, app: &App) {
         help_item("Esc", "详情返回来源列表；再按关闭歌单浏览"),
         help_line("歌单管理"),
         help_item("N / P", "新建公开 / 私密歌单"),
-        help_item("e / i / T", "改名 / 改描述 / 改标签"),
-        help_item("A / x", "添加歌曲 / 移除选中曲目"),
+        help_item("e / i / T", "改名 / 改描述 / 改标签（仅自己的歌单）"),
+        help_item("A / x", "添加歌曲 / 移除选中曲目（仅自己的歌单）"),
         help_item("S", "收藏 / 取消收藏当前歌单"),
-        help_item("D", "删除当前歌单（输入 yes 确认）"),
+        help_item("D", "删除当前歌单（仅自己的歌单，输入 yes 确认）"),
         help_line("播放"),
         help_item("Enter", "播放选中歌曲（自动探测版权、必要时换源）"),
         help_item("a", "把选中的歌曲结果加入队列"),

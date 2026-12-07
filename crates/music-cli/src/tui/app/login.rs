@@ -351,20 +351,13 @@ impl App {
             }
             KeyCode::Tab | KeyCode::Down => {
                 form.focus = (form.focus + 1) % form.fields.len();
+                form.fields[form.focus].value.end();
                 form.status = None;
             }
             KeyCode::BackTab | KeyCode::Up => {
                 form.focus = (form.focus + form.fields.len() - 1) % form.fields.len();
+                form.fields[form.focus].value.end();
                 form.status = None;
-            }
-            KeyCode::Backspace => {
-                form.fields[form.focus].value.pop();
-            }
-            KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                form.fields[form.focus].value.clear();
-            }
-            KeyCode::Char(ch) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-                form.fields[form.focus].value.push(ch);
             }
             KeyCode::Enter => {
                 let form = form.clone();
@@ -377,7 +370,9 @@ impl App {
                     }
                 }
             }
-            _ => {}
+            _ => {
+                form.fields[form.focus].value.handle_key(&key);
+            }
         }
     }
 

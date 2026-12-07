@@ -83,3 +83,47 @@ fn spaced_track_list_renders_the_gap_between_songs() {
     assert_eq!(row_text(3), "Song B");
     assert_eq!(row_text(4), "Artist B");
 }
+
+#[test]
+fn hint_text_highlights_braced_keys() {
+    let line = hint_text("{Enter} 播放 · {a} 入队");
+
+    assert_eq!(line.spans.len(), 4);
+    assert_eq!(line.spans[0].content, "Enter");
+    assert_eq!(line.spans[0].style.fg, Some(Color::Black));
+    assert_eq!(line.spans[0].style.bg, Some(WARN));
+    assert!(line.spans[0].style.add_modifier.contains(Modifier::BOLD));
+    assert_eq!(line.spans[1].content, " 播放 · ");
+    assert_eq!(line.spans[1].style.fg, Some(DIM));
+    assert_eq!(line.spans[2].content, "a");
+    assert_eq!(line.spans[3].content, " 入队");
+}
+
+#[test]
+fn help_item_uses_a_highlighted_key_badge() {
+    let line = help_item("Enter", "播放");
+
+    assert_eq!(line.spans[0].content, " Enter ");
+    assert_eq!(line.spans[0].style.fg, Some(Color::Black));
+    assert_eq!(line.spans[0].style.bg, Some(WARN));
+    assert!(line.spans[0].style.add_modifier.contains(Modifier::BOLD));
+    assert_eq!(line.spans[2].content, "播放");
+}
+
+#[test]
+fn rendered_hint_keys_use_the_highlight_background() {
+    let backend = ratatui::backend::TestBackend::new(30, 1);
+    let mut terminal = ratatui::Terminal::new(backend).expect("创建测试终端");
+    terminal
+        .draw(|frame| {
+            frame.render_widget(
+                Paragraph::new(hint_line(&[("Enter", "播放"), ("q", "退出")])),
+                frame.area(),
+            );
+        })
+        .expect("绘制提示行");
+
+    let buffer = terminal.backend().buffer();
+    assert_eq!(buffer[(0, 0)].style().bg, Some(WARN));
+    assert_eq!(buffer[(0, 0)].style().fg, Some(Color::Black));
+}

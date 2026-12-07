@@ -358,17 +358,17 @@ impl App {
     pub(super) fn handle_local_search_key(&mut self, key: KeyEvent) {
         match key.code {
             KeyCode::Enter => {
-                let keyword = self.local_input.clone();
+                let keyword = self.local_input.as_str().to_string();
                 self.mode = Mode::Normal;
                 self.local_query = keyword;
                 self.apply_local_query();
             }
             KeyCode::Esc => {
                 self.mode = Mode::Normal;
-                self.local_input = self.local_query.clone();
+                self.local_input.set(self.local_query.clone());
             }
             _ => {
-                Self::edit_text(&mut self.local_input, &key);
+                self.local_input.handle_key(&key);
             }
         }
     }
@@ -399,7 +399,7 @@ impl App {
             }
             KeyCode::Char('/') => {
                 self.mode = Mode::LocalSearchInput;
-                self.local_input = self.local_query.clone();
+                self.local_input.set(self.local_query.clone());
                 true
             }
             KeyCode::Char('y') => {
@@ -687,8 +687,15 @@ impl App {
     }
 
     pub(super) fn toggle_selected_like(&mut self, tx: &UnboundedSender<AppEvent>) {
-        if !self.capabilities_for(self.playlist_platform).liked_write {
-            let message = format!("{}未接入红心写操作", self.playlist_platform.display_name());
+        let Some(track) = self.track_list.get(self.track_index).cloned() else {
+            return;
+        };
+        self.toggle_like_for_track(track, tx);
+    }
+
+    pub(super) fn toggle_like_for_track(&mut self, track: Track, tx: &UnboundedSender<AppEvent>) {
+        if !self.capabilities_for(track.source).liked_write {
+            let message = format!("{}未接入红心写操作", track.source.display_name());
             self.error = Some(message.clone());
             self.log(message);
             return;
@@ -696,16 +703,18 @@ impl App {
         if self.track_like_running {
             return;
         }
-        let Some(track) = self.track_list.get(self.track_index).cloned() else {
-            return;
-        };
         self.track_like_running = true;
         self.track_like_seq = self.track_like_seq.wrapping_add(1);
         let seq = self.track_like_seq;
         let track_id = track.source_id.clone();
+        self.log(format!(
+            "正在更新红心：{} - {}",
+            track.title,
+            track.artist_names()
+        ));
         let platforms = Arc::clone(&self.platforms);
-        let platform_id = self.playlist_platform;
-        let platform_label = self.playlist_platform.display_name().to_string();
+        let platform_id = track.source;
+        let platform_label = track.source.display_name().to_string();
         let tx = tx.clone();
         tokio::spawn(async move {
             let result = async {
@@ -831,7 +840,7 @@ impl App {
             KeyCode::Char('/') => {
                 self.track_browser = TrackBrowser::Hidden;
                 self.mode = Mode::SearchInput;
-                self.input = self.query.clone();
+                self.input.set(self.query.clone());
                 self.focus = Focus::Results;
                 true
             }

@@ -35,6 +35,7 @@ const DETAIL_PREVIEW: usize = 10;
 const SONG_BATCH: usize = 200;
 const LIST_PAGE: usize = 100;
 const MAX_LIST_RESULTS: usize = 10_000;
+const SPECIAL_TYPE_LIKED: i64 = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrackOp {
@@ -266,6 +267,15 @@ pub async fn my_playlists(
     offset: usize,
 ) -> Result<Vec<Playlist>, PlatformError> {
     let uid = user::account_uid(client).await?;
+    my_playlists_for_uid(client, &uid, limit, offset).await
+}
+
+async fn my_playlists_for_uid(
+    client: &WebClient,
+    uid: &str,
+    limit: Option<usize>,
+    offset: usize,
+) -> Result<Vec<Playlist>, PlatformError> {
     if limit == Some(0) {
         return Ok(Vec::new());
     }
@@ -283,7 +293,7 @@ pub async fn my_playlists(
         let response: UserPlaylistResponse = client
             .get_json(
                 ENDPOINT_USER_PLAYLIST,
-                &build_user_playlist_params(&uid, page_limit, current_offset),
+                &build_user_playlist_params(uid, page_limit, current_offset),
             )
             .await?;
         ensure_ok(response.code, &response.message)?;
@@ -304,6 +314,58 @@ pub async fn my_playlists(
         out.truncate(limit);
     }
     Ok(out)
+}
+
+/// 当前账号“我喜欢的音乐”歌单 id。
+///
+/// 网页播放器的喜欢列表顺序来自这个歌单的 `trackIds`，不能依赖
+/// `/api/song/like/get` 返回的先后顺序。`specialType=5` 是网页版标记；
+/// 若上游省略该字段，再按固定标题和当前账号 uid 兜底。
+pub(super) async fn liked_playlist_id(
+    client: &WebClient,
+    uid: &str,
+) -> Result<Option<String>, PlatformError> {
+    let mut offset = 0;
+    loop {
+        let response: UserPlaylistResponse = client
+            .get_json(
+                ENDPOINT_USER_PLAYLIST,
+                &build_user_playlist_params(uid, LIST_PAGE, offset),
+            )
+            .await?;
+        ensure_ok(response.code, &response.message)?;
+
+        if let Some(id) = response
+            .playlist
+            .iter()
+            .find(|playlist| {
+                playlist.special_type == Some(SPECIAL_TYPE_LIKED)
+                    || playlist.name.trim() == "我喜欢的音乐"
+            })
+            .map(|playlist| playlist.id.as_string())
+            .filter(|id| !id.trim().is_empty())
+        {
+            return Ok(Some(id));
+        }
+
+        let count = response.playlist.len();
+        offset += count;
+        if count < LIST_PAGE || response.more == Some(false) || offset >= MAX_LIST_RESULTS {
+            return Ok(None);
+        }
+    }
+}
+
+/// 按“我喜欢的音乐”歌单的 `trackIds` 返回喜欢列表曲目 id。
+pub(super) async fn liked_track_ids(
+    client: &WebClient,
+    uid: &str,
+) -> Result<Option<Vec<String>>, PlatformError> {
+    let Some(playlist_id) = liked_playlist_id(client, uid).await? else {
+        return Ok(None);
+    };
+    let detail = detail(client, &playlist_id).await?;
+    Ok(Some(detail.track_ids))
 }
 
 pub async fn square(

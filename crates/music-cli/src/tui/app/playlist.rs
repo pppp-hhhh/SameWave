@@ -155,24 +155,44 @@ impl App {
     }
 
     pub(super) fn open_selected_playlist(&mut self, tx: &UnboundedSender<AppEvent>) {
+        self.open_selected_playlist_with_intent(tx, PlaylistDetailIntent::View);
+    }
+
+    pub(super) fn open_selected_playlist_with_intent(
+        &mut self,
+        tx: &UnboundedSender<AppEvent>,
+        intent: PlaylistDetailIntent,
+    ) {
         let Some(playlist) = self.playlist_results.get(self.playlist_index).cloned() else {
+            if matches!(
+                intent,
+                PlaylistDetailIntent::QueueAll | PlaylistDetailIntent::ReplaceQueue
+            ) {
+                self.log("当前没有可加入队列的歌单");
+            }
             return;
         };
         if self.playlist_browser != PlaylistBrowser::Detail {
             self.playlist_origin = self.playlist_browser;
         }
         self.playlist_browser = PlaylistBrowser::Detail;
+        let action = match intent {
+            PlaylistDetailIntent::QueueAll => "加载歌单并加入队列",
+            PlaylistDetailIntent::ReplaceQueue => "加载歌单并替换播放队列",
+            PlaylistDetailIntent::View => "加载歌单",
+        };
         self.log(format!(
-            "加载歌单: {} ({})",
+            "{action}: {} ({})",
             playlist.title, playlist.playlist_id
         ));
-        self.load_playlist_detail(playlist.playlist_id, tx);
+        self.load_playlist_detail(playlist.playlist_id, tx, intent);
     }
 
     pub(super) fn load_playlist_detail(
         &mut self,
         playlist_id: String,
         tx: &UnboundedSender<AppEvent>,
+        intent: PlaylistDetailIntent,
     ) {
         self.playlist_detail_seq += 1;
         let seq = self.playlist_detail_seq;
@@ -194,13 +214,18 @@ impl App {
                     .map_err(|error| format!("{platform_label}歌单详情失败: {error}")),
                 None => Err(format!("{platform_label}未注册适配器")),
             };
-            let _ = tx.send(AppEvent::PlaylistDetailDone { seq, result });
+            let _ = tx.send(AppEvent::PlaylistDetailDone {
+                seq,
+                intent,
+                result,
+            });
         });
     }
 
     pub(super) fn on_playlist_detail_done(
         &mut self,
         seq: u64,
+        intent: PlaylistDetailIntent,
         result: Result<(PlaylistDetail, Vec<Track>), String>,
     ) {
         if seq != self.playlist_detail_seq {
@@ -240,6 +265,11 @@ impl App {
                 self.playlist_tracks = tracks;
                 self.playlist_track_index = 0;
                 self.playlist_browser = PlaylistBrowser::Detail;
+                match intent {
+                    PlaylistDetailIntent::QueueAll => self.add_all_playlist_tracks(),
+                    PlaylistDetailIntent::ReplaceQueue => self.replace_all_playlist_tracks(),
+                    PlaylistDetailIntent::View => {}
+                }
             }
             Err(error) => {
                 self.error = Some(error.clone());
@@ -255,7 +285,7 @@ impl App {
             return;
         }
         self.playlist_prompt = Some(kind);
-        self.playlist_prompt_input = initial;
+        self.playlist_prompt_input.set(initial);
         self.mode = Mode::PlaylistManageInput;
     }
 
@@ -265,7 +295,7 @@ impl App {
             return;
         };
         self.mode = Mode::Normal;
-        let value = std::mem::take(&mut self.playlist_prompt_input);
+        let value = self.playlist_prompt_input.take();
         let value = value.trim().to_string();
         match kind {
             PlaylistPromptKind::Create { private } => {
@@ -405,7 +435,7 @@ impl App {
                     }
                     PlaylistMutation::Changed { playlist_id } => {
                         if self.playlist_browser == PlaylistBrowser::Detail {
-                            self.load_playlist_detail(playlist_id, tx);
+                            self.load_playlist_detail(playlist_id, tx, PlaylistDetailIntent::View);
                         } else {
                             let view = self.playlist_browser;
                             self.load_playlist_view(view, tx);
@@ -553,16 +583,16 @@ impl App {
     ) {
         match key.code {
             KeyCode::Enter => {
-                let keyword = self.playlist_input.clone();
+                let keyword = self.playlist_input.as_str().to_string();
                 self.mode = Mode::Normal;
                 self.start_playlist_search(keyword, tx);
             }
             KeyCode::Esc => {
                 self.mode = Mode::Normal;
-                self.playlist_input = self.playlist_query.clone();
+                self.playlist_input.set(self.playlist_query.clone());
             }
             _ => {
-                Self::edit_text(&mut self.playlist_input, &key);
+                self.playlist_input.handle_key(&key);
             }
         }
     }
@@ -581,7 +611,7 @@ impl App {
                 self.log("已取消歌单操作");
             }
             _ => {
-                Self::edit_text(&mut self.playlist_prompt_input, &key);
+                self.playlist_prompt_input.handle_key(&key);
             }
         }
     }
@@ -663,7 +693,11 @@ impl App {
                     true
                 }
                 KeyCode::Char('a') => {
-                    self.log("请先 Enter 打开歌单，再按 a 把歌曲加入队列");
+                    self.open_selected_playlist_with_intent(tx, PlaylistDetailIntent::QueueAll);
+                    true
+                }
+                KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.open_selected_playlist_with_intent(tx, PlaylistDetailIntent::ReplaceQueue);
                     true
                 }
                 KeyCode::Char('d') => {
@@ -706,7 +740,7 @@ impl App {
                         .as_ref()
                         .map(|detail| detail.playlist.playlist_id.clone())
                     {
-                        self.load_playlist_detail(id, tx);
+                        self.load_playlist_detail(id, tx, PlaylistDetailIntent::View);
                     }
                     true
                 }
@@ -725,27 +759,51 @@ impl App {
                     true
                 }
                 KeyCode::Char('e') => {
-                    self.prompt_rename_playlist();
+                    if self.can_manage_current_playlist() {
+                        self.prompt_rename_playlist();
+                    } else {
+                        self.reject_playlist_edit();
+                    }
                     true
                 }
                 KeyCode::Char('i') => {
-                    self.prompt_playlist_description();
+                    if self.can_manage_current_playlist() {
+                        self.prompt_playlist_description();
+                    } else {
+                        self.reject_playlist_edit();
+                    }
                     true
                 }
                 KeyCode::Char('T') => {
-                    self.prompt_playlist_tags();
+                    if self.can_manage_current_playlist() {
+                        self.prompt_playlist_tags();
+                    } else {
+                        self.reject_playlist_edit();
+                    }
                     true
                 }
                 KeyCode::Char('A') => {
-                    self.prompt_add_playlist_tracks();
+                    if self.can_manage_current_playlist() {
+                        self.prompt_add_playlist_tracks();
+                    } else {
+                        self.reject_playlist_edit();
+                    }
                     true
                 }
                 KeyCode::Char('x') => {
-                    self.remove_selected_playlist_track(tx);
+                    if self.can_manage_current_playlist() {
+                        self.remove_selected_playlist_track(tx);
+                    } else {
+                        self.reject_playlist_edit();
+                    }
                     true
                 }
                 KeyCode::Char('D') => {
-                    self.prompt_delete_playlist();
+                    if self.can_manage_current_playlist() {
+                        self.prompt_delete_playlist();
+                    } else {
+                        self.reject_playlist_edit();
+                    }
                     true
                 }
                 KeyCode::Char('S') => {
@@ -772,6 +830,24 @@ impl App {
                     self.play_selected_playlist_track(tx);
                     true
                 }
+                KeyCode::Char('L') => {
+                    if let Some(track) =
+                        self.playlist_tracks.get(self.playlist_track_index).cloned()
+                    {
+                        self.toggle_like_for_track(track, tx);
+                    } else {
+                        self.log("当前歌单没有可切换红心的曲目");
+                    }
+                    true
+                }
+                KeyCode::Char('a') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.add_all_playlist_tracks();
+                    true
+                }
+                KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.replace_all_playlist_tracks();
+                    true
+                }
                 KeyCode::Char('a') => {
                     self.add_selected_playlist_track();
                     true
@@ -793,7 +869,7 @@ impl App {
         self.local_browser = LocalBrowser::Hidden;
         self.mode = Mode::PlaylistSearchInput;
         self.focus = Focus::Results;
-        self.playlist_input = self.playlist_query.clone();
+        self.playlist_input.set(self.playlist_query.clone());
     }
 
     pub(super) fn ensure_playlist_view_supported(&mut self, view: PlaylistBrowser) -> bool {
@@ -838,6 +914,19 @@ impl App {
         false
     }
 
+    /// 只有从“我的歌单”进入的详情才展示编辑入口。
+    ///
+    /// 平台状态目前只暴露昵称，不能可靠地把 `creator_id` 与当前账号匹配，
+    /// 因此用入口来源做保守判断，避免在他人歌单上展示会必然失败的写操作。
+    pub(crate) fn can_manage_current_playlist(&self) -> bool {
+        self.playlist_browser == PlaylistBrowser::Detail
+            && self.playlist_origin == PlaylistBrowser::Mine
+    }
+
+    fn reject_playlist_edit(&mut self) {
+        self.log("这是他人的歌单；只支持播放、整单入队与收藏");
+    }
+
     pub(super) fn move_playlist_selection(&mut self, delta: isize) {
         let (index, len) = if self.playlist_browser == PlaylistBrowser::Detail {
             (&mut self.playlist_track_index, self.playlist_tracks.len())
@@ -867,6 +956,48 @@ impl App {
             "已加入队列：{} - {}",
             track.title,
             track.artist_names()
+        ));
+    }
+
+    pub(super) fn add_all_playlist_tracks(&mut self) {
+        if self.playlist_tracks.is_empty() {
+            self.log("当前歌单没有可加入队列的曲目");
+            return;
+        }
+        let title = self
+            .selected_playlist
+            .as_ref()
+            .map(|detail| detail.playlist.title.clone())
+            .unwrap_or_else(|| "当前歌单".into());
+        let count = self.playlist_tracks.len();
+        let first = self.queue.len();
+        for track in &self.playlist_tracks {
+            self.queue.push(track.clone());
+        }
+        self.queue_index = first;
+        self.log(format!("已把歌单「{title}」的 {count} 首加入播放队列"));
+    }
+
+    pub(super) fn replace_all_playlist_tracks(&mut self) {
+        if self.playlist_tracks.is_empty() {
+            self.log("当前歌单没有可替换播放队列的曲目");
+            return;
+        }
+        let title = self
+            .selected_playlist
+            .as_ref()
+            .map(|detail| detail.playlist.title.clone())
+            .unwrap_or_else(|| "当前歌单".into());
+        let count = self.playlist_tracks.len();
+        let had_playback = self.now_playing.is_some();
+        self.queue.replace_all(self.playlist_tracks.clone());
+        self.queue_index = 0;
+        if had_playback {
+            self.clear_stopped_playback();
+        }
+        self.dirty = true;
+        self.log(format!(
+            "已用歌单「{title}」的 {count} 首替换播放队列；按 Space 播放第一首"
         ));
     }
 }

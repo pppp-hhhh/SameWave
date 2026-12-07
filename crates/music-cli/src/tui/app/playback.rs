@@ -343,6 +343,17 @@ impl App {
         }
     }
 
+    pub(super) fn toggle_like_selected_or_playing(&mut self, tx: &UnboundedSender<AppEvent>) {
+        let track = self
+            .selected_track()
+            .or_else(|| self.now_playing.as_ref().map(|now| now.track.clone()));
+        let Some(track) = track else {
+            self.log("当前没有可切换红心的曲目");
+            return;
+        };
+        self.toggle_like_for_track(track, tx);
+    }
+
     pub(super) fn play_selected(&mut self, tx: &UnboundedSender<AppEvent>) {
         match self.focus {
             Focus::Results => self.open_selected_search_item(tx),
@@ -421,7 +432,7 @@ impl App {
     }
 
     /// 删除当前播放项后立即清空播放器与待取流状态，避免 UI 停在已不存在的曲目。
-    fn clear_stopped_playback(&mut self) {
+    pub(super) fn clear_stopped_playback(&mut self) {
         self.player.stop();
         self.play_seq = self.play_seq.wrapping_add(1);
         self.pending_key = None;

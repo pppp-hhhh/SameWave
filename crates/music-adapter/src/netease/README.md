@@ -140,7 +140,7 @@ music logout netease
 | 登录前置 Cookie | `GET /api/nuser/account/get` | 首次请求下发 `NMTID`，邮箱登录前应先取 |
 | 账户状态 | `GET /api/nuser/account/get` | `account=null` 表示未登录 |
 | 账号统计 | `GET /api/v1/user/detail/<uid>` | 歌单数、关注/粉丝、等级、累计听歌 |
-| 喜欢歌曲 id | `GET /api/song/like/get?uid=<uid>` | 返回完整 `ids` |
+| 喜欢歌曲 id | `GET /api/user/playlist` + `GET /api/v6/playlist/detail` | 优先取 `specialType=5` 歌单的 `trackIds` 顺序；缺失时退回 `GET /api/song/like/get?uid=<uid>` |
 | 红心 / 取消红心 | `POST /api/song/like` | `trackId`、`userid`、`like`、`csrf_token` |
 | 关注歌手数 | `GET /api/artist/sublist` | `limit=1&offset=0` 只取 `count` |
 | 每日推荐 | `GET /api/v1/discovery/recommend/songs` | 取 `data.dailySongs`，账号级能力 |
@@ -222,7 +222,8 @@ music logout netease
 | 网页歌单删除路由 | 真正可用的是 `/api/playlist/remove`；`/playlist/delete` 返回 400 |
 | 歌单写操作缺 CSRF | 只有 `MUSIC_U` 不够，Cookie 必须有非空 `__csrf`，否则明确报错 |
 | 歌单字段可能为 null | 榜单/广场的 `subscribed`、`tags`、`trackIds` 等可能为 `null`，DTO 需按空值处理 |
-| 喜欢读取路由 | 读取必须用 `GET /api/song/like/get`；`GET /api/song/like` 返回 400 |
+| 喜欢列表顺序 | 网页播放器顺序来自“我喜欢的音乐”歌单的 `trackIds`；`/api/song/like/get` 只作兼容回退 |
+| 喜欢读取路由 | 旧回退接口用 `GET /api/song/like/get`；`GET /api/song/like` 返回 400 |
 | 喜欢写入参数 | 红心用 `trackId` / `userid` / `like` / `csrf_token`，不是社区 `/like` 的 `id` |
 | 每日推荐路由 | 网页直连是 `GET /api/v1/discovery/recommend/songs`；`/api/recommend/songs` 与 `/api/v1/recommend/songs` 均 404 |
 | 账号统计容错 | 账号身份成功但统计子请求失败时，只把对应统计留空，不应整页失败 |

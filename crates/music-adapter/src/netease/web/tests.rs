@@ -1651,11 +1651,31 @@ async fn liked_songs_resolve_ids_in_order_and_paginate() {
         .mount(&server)
         .await;
     Mock::given(method("GET"))
-        .and(path("/api/song/like/get"))
+        .and(path("/api/user/playlist"))
         .and(query_param("uid", "99"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "code": 200,
-            "ids": [101, 102, 103]
+            "playlist": [{
+                "id": 9001,
+                "name": "我喜欢的音乐",
+                "specialType": 5,
+                "trackCount": 3
+            }]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api/v6/playlist/detail"))
+        .and(query_param("id", "9001"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "code": 200,
+            "playlist": {
+                "id": 9001,
+                "name": "我喜欢的音乐",
+                "specialType": 5,
+                "trackIds": [{"id": 103}, {"id": 101}, {"id": 102}]
+            }
         })))
         .expect(1)
         .mount(&server)
@@ -1697,9 +1717,50 @@ async fn liked_songs_resolve_ids_in_order_and_paginate() {
             .iter()
             .map(|track| track.source_id.as_str())
             .collect::<Vec<_>>(),
-        vec!["102", "103"]
+        vec!["101", "102"]
     );
-    assert_eq!(tracks[0].title, "喜欢曲目102");
+    assert_eq!(tracks[0].title, "喜欢曲目101");
+}
+
+#[tokio::test]
+async fn liked_song_ids_fall_back_to_like_endpoint_without_special_playlist() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api/nuser/account/get"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "code": 200,
+            "profile": {"userId": 99}
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api/user/playlist"))
+        .and(query_param("uid", "99"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "code": 200,
+            "playlist": []
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api/song/like/get"))
+        .and(query_param("uid", "99"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "code": 200,
+            "ids": [101, 102, 103]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let platform = NeteaseWebPlatform::new(
+        config(&server, None).with_initial_cookie("MUSIC_U=secret; __csrf=csrf-token"),
+    )
+    .unwrap();
+    let ids = platform.liked_song_ids().await.unwrap();
+    assert_eq!(ids, vec!["101", "102", "103"]);
 }
 
 #[tokio::test]
