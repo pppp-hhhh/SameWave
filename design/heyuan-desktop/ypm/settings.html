@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="dsh-design" content="desktop">
+<title>合源 · 设置</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<style>
+.cols{display:grid;grid-template-columns:196px minmax(0,1fr);gap:32px;max-width:980px}
+.sidenav{display:flex;flex-direction:column;gap:2px}
+.sidenav button{
+  height:40px;padding:0 14px;border-radius:var(--r-s);text-align:left;font-size:14px;
+  color:var(--text-2);display:flex;align-items:center;gap:10px;
+  transition:background var(--dur) var(--ease),color var(--dur) var(--ease);
+}
+.sidenav button:hover{background:var(--surface);color:var(--text)}
+.sidenav button.is-active{background:var(--surface-2);color:var(--text);font-weight:600}
+.sidenav .ic{width:17px;height:17px;flex:none}
+.group{border-radius:var(--r-card);background:var(--surface);margin-bottom:18px;overflow:hidden}
+.group h3{
+  margin:0;padding:16px 20px 4px;font-size:13px;font-weight:600;color:var(--text-3);letter-spacing:0;
+}
+.row5{display:flex;align-items:center;gap:16px;padding:14px 20px;min-height:62px}
+.row5 + .row5{border-top:1px solid var(--line)}
+.row5 .lbl{flex:1;min-width:0}
+.row5 .lbl b{font-size:14px;font-weight:600;display:block}
+.row5 .lbl p{margin:3px 0 0;font-size:13px;color:var(--text-3);line-height:1.5}
+.seg{display:flex;padding:3px;border-radius:var(--r-pill);background:var(--surface-2);flex:none}
+.seg button{
+  height:30px;padding:0 14px;border-radius:var(--r-pill);font-size:13px;color:var(--text-2);
+  transition:all var(--dur) var(--ease);
+}
+.seg button:hover{color:var(--text)}
+.seg button.is-active{background:#fff;color:#0A0A0B;font-weight:600}
+.switch{
+  width:48px;height:28px;border-radius:var(--r-pill);background:var(--surface-3);
+  position:relative;flex:none;transition:background var(--dur) var(--ease);
+}
+.switch::after{
+  content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;
+  background:#fff;transition:left var(--dur) var(--ease);
+}
+.switch.on{background:var(--positive)}
+.switch.on::after{left:23px}
+.ord{display:flex;align-items:center;gap:12px;padding:12px 20px;min-height:56px}
+.ord + .ord{border-top:1px solid var(--line)}
+.ord .grip{width:24px;height:24px;display:grid;place-items:center;color:var(--text-3);border-radius:6px;cursor:grab}
+.ord .grip:hover{background:var(--surface-2);color:var(--text)}
+.ord .grip .ic{width:14px;height:14px;transform:rotate(90deg)}
+.ord .n{width:18px;font-size:13px;color:var(--text-3);text-align:center}
+.ord .d{width:9px;height:9px;border-radius:3px;flex:none}
+.ord .nm{flex:1;font-size:14px}
+.ord .st{font-size:13px;color:var(--text-3)}
+.cache{width:190px;flex:none}
+.cache .cbar{height:5px;border-radius:5px;background:var(--surface-3);overflow:hidden}
+.cache .fill{height:100%;width:24%;background:var(--text);border-radius:5px}
+.cache .t{display:flex;justify-content:space-between;font-size:12px;color:var(--text-3);margin-top:6px}
+.footnote{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--text-3);padding:2px 4px}
+.footnote .ic{width:14px;height:14px}
+</style>
+</head>
+<body>
+
+<nav class="rail">
+  <a class="logo" href="home.html" aria-label="合源">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+      <path d="M6 15V9"/><path d="M10 18V6"/><path d="M14 16V8"/><path d="M18 13.5v-3"/>
+    </svg>
+  </a>
+  <div class="items">
+    <a href="home.html" title="首页"><svg class="ic"><use href="icons.svg#i-house"/></svg></a>
+    <a href="#" title="发现"><svg class="ic"><use href="icons.svg#i-compass"/></svg></a>
+    <a href="playlist.html" title="我的歌单"><svg class="ic"><use href="icons.svg#i-library"/></svg></a>
+    <a href="search.html" title="搜索"><svg class="ic"><use href="icons.svg#i-search"/></svg></a>
+  </div>
+  <div class="gap"></div>
+  <a class="is-active" href="settings.html" title="设置"><svg class="ic"><use href="icons.svg#i-settings"/></svg></a>
+  <span class="avatar">林</span>
+</nav>
+
+<main class="main">
+  <div class="greet">
+    <div class="date">改动即时生效 · 只影响本机</div>
+    <h1>设置</h1>
+  </div>
+
+  <div class="cols">
+    <nav class="sidenav">
+      <button class="is-active"><svg class="ic"><use href="icons.svg#i-headphone"/></svg>播放</button>
+      <button><svg class="ic"><use href="icons.svg#i-swap"/></svg>平台与换源</button>
+      <button><svg class="ic"><use href="icons.svg#i-download"/></svg>缓存与存储</button>
+      <button><svg class="ic"><use href="icons.svg#i-info"/></svg>关于</button>
+    </nav>
+
+    <div>
+      <div class="group">
+        <h3>播放</h3>
+        <div class="row5">
+          <div class="lbl"><b>默认音质</b><p>取流时按平台档位映射；QQ 的 320k 前缀是 M800（MP3）</p></div>
+          <div class="seg"><button>128k</button><button class="is-active">320k</button><button>无损</button></div>
+        </div>
+        <div class="row5">
+          <div class="lbl"><b>自动换源</b><p>本平台无版权或空 URL 时，按平台顺序试下一家</p></div>
+          <button class="switch on" role="switch" aria-checked="true" aria-label="自动换源"></button>
+        </div>
+        <div class="row5">
+          <div class="lbl"><b>换源提示</b><p>播放条显示「网易云 → 酷狗」与匹配分</p></div>
+          <button class="switch on" role="switch" aria-checked="true" aria-label="换源提示"></button>
+        </div>
+      </div>
+
+      <div class="group">
+        <h3>平台顺序</h3>
+        <div class="ord"><span class="grip" title="拖动排序"><svg class="ic"><use href="icons.svg#i-more"/></svg></span><span class="n">1</span><span class="d" style="background:var(--netease)"></span><span class="nm">网易云音乐</span><span class="st">VIP · 可写歌单</span></div>
+        <div class="ord"><span class="grip" title="拖动排序"><svg class="ic"><use href="icons.svg#i-more"/></svg></span><span class="n">2</span><span class="d" style="background:var(--kugou)"></span><span class="nm">酷狗音乐</span><span class="st">已登录</span></div>
+        <div class="ord"><span class="grip" title="拖动排序"><svg class="ic"><use href="icons.svg#i-more"/></svg></span><span class="n">3</span><span class="d" style="background:#5A5A5E"></span><span class="nm">QQ 音乐</span><span class="st">未登录 · 仅匿名可播</span></div>
+      </div>
+
+      <div class="group">
+        <h3>缓存与存储</h3>
+        <div class="row5">
+          <div class="lbl"><b>直链缓存 TTL</b><p>三家都是短时效签名直链，过期使用会 403，不持久化</p></div>
+          <div class="seg"><button>1 小时</button><button class="is-active">6 小时</button><button>24 小时</button></div>
+        </div>
+        <div class="row5">
+          <div class="lbl"><b>音频缓存</b><p>仅本机自用 · 不对外提供</p></div>
+          <div class="cache">
+            <div class="cbar"><div class="fill"></div></div>
+            <div class="t"><span>1.2 GB / 5 GB</span><span>24%</span></div>
+          </div>
+          <button class="pill ghost">清理</button>
+        </div>
+      </div>
+
+      <p class="footnote"><svg class="ic"><use href="icons.svg#i-check"/></svg>凭据文件权限 0600 · 凭据不进日志、不进埋点</p>
+    </div>
+  </div>
+</main>
+
+<div class="playbar">
+  <div class="pb-block pb-now">
+    <span class="pb-cover">晴</span>
+    <div class="pb-meta">
+      <div class="pb-title">晴天</div>
+      <div class="pb-sub">周杰伦 · 叶惠美</div>
+    </div>
+    <button class="pb-heart" title="收藏"><svg class="ic"><use href="icons.svg#i-heart"/></svg></button>
+  </div>
+  <div class="pb-block pb-progress">
+    <div class="track"><i style="width:32%"></i></div>
+    <div class="t"><span>1:25</span><span class="right">4:29</span></div>
+  </div>
+  <div class="pb-block pb-ctls">
+    <button class="ctl" title="随机播放"><svg class="ic"><use href="icons.svg#i-shuffle"/></svg></button>
+    <button class="ctl" title="上一首"><svg class="ic"><use href="icons.svg#i-prev"/></svg></button>
+    <button class="play" title="暂停"><svg class="ic"><use href="icons.svg#i-pause"/></svg></button>
+    <button class="ctl" title="下一首"><svg class="ic"><use href="icons.svg#i-next"/></svg></button>
+    <button class="ctl is-on" title="列表循环"><svg class="ic"><use href="icons.svg#i-repeat"/></svg></button>
+  </div>
+  <button class="pb-block pb-aux" title="队列"><svg class="ic"><use href="icons.svg#i-queue"/></svg></button>
+  <button class="pb-block pb-aux" title="音量"><svg class="ic"><use href="icons.svg#i-volume"/></svg></button>
+</div>
+</body>
+</html>

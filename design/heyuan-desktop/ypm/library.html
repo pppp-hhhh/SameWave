@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="dsh-design" content="desktop">
+<title>合源 · 封面流</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="nowpage.css">
+<style>
+.scene{height:calc(100% - 96px)}
+.cfwrap{
+  position:absolute;inset:0;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:0;padding-top:24px;
+}
+.cf{
+  position:relative;width:100%;height:380px;flex:none;
+  perspective:1600px;perspective-origin:50% 45%;
+  transform-style:preserve-3d;
+}
+.cf-i{
+  position:absolute;left:50%;top:50%;width:300px;height:300px;
+  border-radius:10px;overflow:hidden;
+  background:linear-gradient(150deg,var(--c1),var(--c2));
+  box-shadow:0 30px 60px rgba(0,0,0,.5);
+  -webkit-box-reflect:below 8px linear-gradient(transparent 52%,rgba(255,255,255,.22));
+  will-change:transform;
+}
+.cf-i .g{
+  position:absolute;inset:0;display:grid;place-items:center;
+  font:800 46px var(--font);color:rgba(255,255,255,.26);letter-spacing:-.03em;
+}
+.cf-i:nth-child(1){
+  transform:translate(-50%,-50%) translateX(-520px) rotateY(64deg) scale(.62);
+  z-index:1;opacity:.55;
+}
+.cf-i:nth-child(2){
+  transform:translate(-50%,-50%) translateX(-390px) rotateY(52deg) scale(.74);
+  z-index:2;opacity:.75;
+}
+.cf-i:nth-child(3){
+  transform:translate(-50%,-50%) translateX(-236px) rotateY(34deg) scale(.9);
+  z-index:3;
+}
+.cf-i:nth-child(4){
+  transform:translate(-50%,-50%) translateZ(46px) scale(1.03);
+  z-index:5;
+}
+.cf-i:nth-child(5){
+  transform:translate(-50%,-50%) translateX(236px) rotateY(-34deg) scale(.9);
+  z-index:3;
+}
+.cf-i:nth-child(6){
+  transform:translate(-50%,-50%) translateX(390px) rotateY(-52deg) scale(.74);
+  z-index:2;opacity:.75;
+}
+.cf-i:nth-child(7){
+  transform:translate(-50%,-50%) translateX(520px) rotateY(-64deg) scale(.62);
+  z-index:1;opacity:.55;
+}
+/* 中心播放键 */
+.cf-play{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) translateZ(70px);
+  width:66px;height:66px;border-radius:50%;z-index:6;
+  background:rgba(255,255,255,.94);color:#1A0508;
+  display:grid;place-items:center;
+  box-shadow:0 8px 24px rgba(0,0,0,.35);
+  transition:transform var(--dur) var(--ease),background var(--dur) var(--ease);
+}
+.cf-play:hover{transform:translate(-50%,-50%) translateZ(70px) scale(1.06)}
+.cf-play .ic{width:24px;height:24px}
+
+.meta{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:6px;flex:none}
+.meta h1{margin:0;font:800 34px/1.15 var(--font);letter-spacing:-.035em}
+.meta .by{font-size:14px;color:rgba(255,255,255,.66)}
+</style>
+</head>
+<body style="--tint:#6B1526">
+
+<div class="scene">
+  <nav class="tabs">
+    <a class="is-active" href="library.html">曲目<span class="n">1,284</span></a>
+    <a href="library.html">专辑<span class="n">56</span></a>
+    <a href="library.html">歌单<span class="n">24</span></a>
+    <a href="library.html">歌手<span class="n">18</span></a>
+  </nav>
+
+  <div class="cfwrap">
+    <div class="cf">
+      <div class="cf-i" style="--c1:#8A6E5E;--c2:#33251E"><span class="g">夜</span></div>
+      <div class="cf-i" style="--c1:#4A6E8E;--c2:#152430"><span class="g">海</span></div>
+      <div class="cf-i" style="--c1:#C79A5E;--c2:#5E4020"><span class="g">叶</span></div>
+      <div class="cf-i" style="--c1:#D03A78;--c2:#5E0A28"><span class="g">晴</span></div>
+      <div class="cf-i" style="--c1:#9A8E7E;--c2:#3A322A"><span class="g">萧</span></div>
+      <div class="cf-i" style="--c1:#6E5E8E;--c2:#241C30"><span class="g">魔</span></div>
+      <div class="cf-i" style="--c1:#4A7E6E;--c2:#132A24"><span class="g">七</span></div>
+      <button class="cf-play" title="暂停"><svg class="ic"><use href="icons.svg#i-pause"/></svg></button>
+    </div>
+
+    <div class="meta">
+      <h1>晴天</h1>
+      <div class="by">周杰伦 · 叶惠美</div>
+    </div>
+  </div>
+</div>
+
+<div class="playbar">
+  <button class="pb-close" title="收起"><svg class="ic"><use href="icons.svg#i-chevron-down"/></svg></button>
+  <div class="pb-block pb-now" style="flex:0 1 300px">
+    <span class="pb-cover">晴</span>
+    <div class="pb-meta">
+      <div class="pb-title">晴天</div>
+      <div class="pb-sub">周杰伦 · 叶惠美</div>
+    </div>
+    <button class="pb-heart" title="收藏"><svg class="ic"><use href="icons.svg#i-heart"/></svg></button>
+  </div>
+  <div class="pb-block pb-progress">
+    <div class="track"><i style="width:32%"></i></div>
+    <div class="t"><span>1:25</span><span class="right">4:29</span></div>
+  </div>
+  <div class="pb-block pb-ctls onwhite">
+    <button class="ctl" title="随机播放"><svg class="ic"><use href="icons.svg#i-shuffle"/></svg></button>
+    <button class="ctl" title="上一首"><svg class="ic"><use href="icons.svg#i-prev"/></svg></button>
+    <button class="play" title="暂停"><svg class="ic"><use href="icons.svg#i-pause"/></svg></button>
+    <button class="ctl" title="下一首"><svg class="ic"><use href="icons.svg#i-next"/></svg></button>
+    <button class="ctl is-on" title="列表循环"><svg class="ic"><use href="icons.svg#i-repeat"/></svg></button>
+  </div>
+  <button class="pb-block pb-aux wide" title="队列"><svg class="ic"><use href="icons.svg#i-queue"/></svg></button>
+  <button class="pb-block pb-aux wide" title="音量"><svg class="ic"><use href="icons.svg#i-volume"/></svg></button>
+</div>
+</body>
+</html>

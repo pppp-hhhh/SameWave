@@ -1,0 +1,95 @@
+{
+  "screens": {
+    "home.html": {
+      "original": {
+        "kind": "desktop",
+        "size": "1280x800"
+      }
+    },
+    "playlist.html": {
+      "original": {
+        "kind": "desktop",
+        "size": "1280x800"
+      }
+    },
+    "settings.html": {
+      "original": {
+        "kind": "desktop",
+        "size": "1280x800"
+      }
+    },
+    "nowplaying.html": {
+      "original": {
+        "kind": "desktop",
+        "size": "1280x800"
+      }
+    },
+    "search.html": {
+      "original": {
+        "kind": "desktop",
+        "size": "1280x800"
+      }
+    },
+    "local.html": {
+      "original": {
+        "kind": "desktop",
+        "size": "1280x800"
+      }
+    },
+    "login.html": {
+      "original": {
+        "kind": "desktop",
+        "size": "1280x800"
+      }
+    },
+    "library.html": {
+      "original": {
+        "kind": "desktop",
+        "size": "1280x800"
+      }
+    },
+    "comments.html": {
+      "original": {
+        "kind": "desktop",
+        "size": "1280x800"
+      }
+    },
+    "queue.html": {
+      "original": {
+        "kind": "desktop",
+        "size": "1280x800"
+      }
+    },
+    "similar.html": {
+      "original": {
+        "kind": "desktop",
+        "size": "1280x800"
+      }
+    },
+    "artist.html": {
+      "original": {
+        "kind": "desktop",
+        "size": "1280x800"
+      }
+    },
+    "write.html": {
+      "original": {
+        "kind": "desktop",
+        "size": "1280x800"
+      }
+    },
+    "context.html": {
+      "original": {
+        "kind": "desktop",
+        "size": "1280x800"
+      }
+    },
+    "album.html": {
+      "original": {
+        "kind": "desktop",
+        "size": "1280x800"
+      }
+    }
+  },
+  "format": "dsh-design-studio/page-settings@1"
+}

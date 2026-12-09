@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/music-desktop",
     "crates/music-core",
     "crates/music-adapter",
     "crates/music-player",
@@ -26,9 +27,9 @@ async-trait = "0.1"
 clap = { version = "4", features = ["derive"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-regex = "1"
 futures = "0.3"
 rand = "0.8"
+ringbuf = "0.6"
 rpassword = "7"
 lofty = "0.21"
 walkdir = "2"
@@ -45,6 +46,17 @@ qrcode = { version = "0.14", default-features = false }
 image = { version = "0.24.9", default-features = false, features = ["png", "jpeg"] }
 rqrr = { version = "0.10.1", default-features = false }
 rodio = { version = "0.19", default-features = false, features = ["symphonia-all"] }
+symphonia = { version = "0.5", default-features = false, features = [
+    "aac",
+    "adpcm",
+    "flac",
+    "isomp4",
+    "mp3",
+    "opt-simd",
+    "pcm",
+    "vorbis",
+    "wav",
+] }
 cookie-scoop = "0.2"
 
 music-core = { path = "crates/music-core" }

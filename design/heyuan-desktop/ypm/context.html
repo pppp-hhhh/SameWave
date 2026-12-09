@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="dsh-design" content="desktop">
+<title>合源 · 歌曲菜单</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<style>
+.scrim{position:fixed;inset:0;z-index:40;background:rgba(8,8,10,.28)}
+.menu{
+  position:fixed;left:520px;top:330px;z-index:41;width:212px;
+  border-radius:var(--r-m);background:var(--surface-2);
+  box-shadow:var(--shadow-pop);padding:6px;
+  -webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);
+}
+.menu button{
+  width:100%;height:34px;padding:0 10px;border-radius:8px;
+  display:flex;align-items:center;gap:10px;font-size:13px;color:var(--text);
+  transition:background var(--dur) var(--ease);
+}
+.menu button:hover{background:rgba(255,255,255,.10)}
+.menu button .ic{width:15px;height:15px;flex:none;color:var(--text-2)}
+.menu button .k{
+  margin-left:auto;font-size:12px;color:var(--text-3);font-variant-numeric:tabular-nums;
+}
+.menu button.danger{color:#FF6B5E}
+.menu button.danger .ic{color:#FF6B5E}
+.sep{height:1px;margin:5px 8px;background:rgba(255,255,255,.10)}
+</style>
+</head>
+<body style="--tint:#151517">
+
+<nav class="rail">
+  <a class="logo" href="home.html" aria-label="合源">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+      <path d="M6 15V9"/><path d="M10 18V6"/><path d="M14 16V8"/><path d="M18 13.5v-3"/>
+    </svg>
+  </a>
+  <div class="items">
+    <a href="home.html" title="首页"><svg class="ic"><use href="icons.svg#i-house"/></svg></a>
+    <a href="library.html" title="发现"><svg class="ic"><use href="icons.svg#i-compass"/></svg></a>
+    <a href="playlist.html" title="我的歌单"><svg class="ic"><use href="icons.svg#i-library"/></svg></a>
+    <a class="is-active" href="search.html" title="搜索"><svg class="ic"><use href="icons.svg#i-search"/></svg></a>
+  </div>
+  <div class="gap"></div>
+  <a href="settings.html" title="设置"><svg class="ic"><use href="icons.svg#i-settings"/></svg></a>
+  <span class="avatar">林</span>
+</nav>
+
+<main class="main">
+  <div class="greet">
+    <div class="date">三个平台并发 · 用时 0.61 秒</div>
+    <h1>晴天</h1>
+  </div>
+
+  <div class="lhead" style="grid-template-columns:minmax(0,1fr) 220px 110px 60px">
+    <span>单曲 / 歌手</span><span>专辑</span><span>可播平台</span><span style="text-align:right">时长</span>
+  </div>
+
+  <div class="row is-active" style="grid-template-columns:minmax(0,1fr) 220px 110px 60px">
+    <div class="song">
+      <span class="wave"><i></i><i></i><i></i></span>
+      <span class="cov" style="--c1:#9B8AA6;--c2:#584A61">晴</span>
+      <span class="txt">
+        <span class="t">晴天<span class="tag">已换源 · 酷狗</span></span>
+        <span class="a">周杰伦</span>
+      </span>
+    </div>
+    <span class="dim">叶惠美</span>
+    <span class="plats"><i>网</i><i class="on p2">酷</i><i>Q</i></span>
+    <span class="dur">04:29</span>
+  </div>
+
+  <div class="row" style="grid-template-columns:minmax(0,1fr) 220px 110px 60px">
+    <div class="song">
+      <span class="cov" style="--c1:#8FA598;--c2:#4B5A51">稻</span>
+      <span class="txt"><span class="t">稻香</span><span class="a">周杰伦</span></span>
+    </div>
+    <span class="dim">魔杰座</span>
+    <span class="plats"><i class="on p1">网</i><i class="on p2">酷</i><i>Q</i></span>
+    <span class="dur">03:43</span>
+  </div>
+
+  <div class="row" style="grid-template-columns:minmax(0,1fr) 220px 110px 60px">
+    <div class="song">
+      <span class="cov" style="--c1:#B79A94;--c2:#6A504B">起</span>
+      <span class="txt"><span class="t">起风了</span><span class="a">买辣椒也用券</span></span>
+    </div>
+    <span class="dim">起风了</span>
+    <span class="plats"><i class="on p1">网</i><i class="on p2">酷</i><i class="on p3">Q</i></span>
+    <span class="dur">05:11</span>
+  </div>
+
+  <div class="row" style="grid-template-columns:minmax(0,1fr) 220px 110px 60px">
+    <div class="song">
+      <span class="cov" style="--c1:#8D9BB0;--c2:#4A5668">夜</span>
+      <span class="txt"><span class="t">夜曲</span><span class="a">周杰伦</span></span>
+    </div>
+    <span class="dim">十一月的萧邦</span>
+    <span class="plats"><i>网</i><i class="on p2">酷</i><i class="on p3">Q</i></span>
+    <span class="dur">03:48</span>
+  </div>
+</main>
+
+<div class="scrim"></div>
+
+<div class="menu" role="menu">
+  <button><svg class="ic"><use href="icons.svg#i-play"/></svg>播放<span class="k">↵</span></button>
+  <button><svg class="ic"><use href="icons.svg#i-next"/></svg>下一首播放</button>
+  <button><svg class="ic"><use href="icons.svg#i-queue"/></svg>加入队列</button>
+  <div class="sep"></div>
+  <button><svg class="ic"><use href="icons.svg#i-heart"/></svg>收藏</button>
+  <button><svg class="ic"><use href="icons.svg#i-plus"/></svg>加入歌单</button>
+  <button><svg class="ic"><use href="icons.svg#i-swap"/></svg>手动指定音源</button>
+  <div class="sep"></div>
+  <button><svg class="ic"><use href="icons.svg#i-disc"/></svg>查看专辑</button>
+  <button><svg class="ic"><use href="icons.svg#i-person"/></svg>查看歌手</button>
+  <button><svg class="ic"><use href="icons.svg#i-external"/></svg>复制链接</button>
+  <div class="sep"></div>
+  <button><svg class="ic"><use href="icons.svg#i-download"/></svg>下载</button>
+  <button class="danger"><svg class="ic"><use href="icons.svg#i-trash"/></svg>从歌单移除</button>
+</div>
+
+</body>
+</html>

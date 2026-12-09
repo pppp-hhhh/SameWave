@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="dsh-design" content="desktop">
+<title>合源 · 队列</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="nowpage.css">
+<style>
+.qtools{display:flex;align-items:center;gap:14px;margin:22px 0 8px;flex:none}
+.qtools .n{font-size:13px;color:rgba(255,255,255,.68)}
+.qtools .sp{flex:1}
+.qtools button{
+  height:32px;padding:0 13px;border-radius:var(--r-pill);font-size:13px;font-weight:600;
+  color:rgba(255,255,255,.85);background:rgba(255,255,255,.14);
+  display:inline-flex;align-items:center;gap:6px;
+  transition:background var(--dur) var(--ease);
+}
+.qtools button:hover{background:rgba(255,255,255,.24)}
+.qtools .ic{width:13px;height:13px}
+
+.qlist{flex:1;min-height:0;overflow-y:auto;padding:0 8px 20px 0;margin-left:-8px}
+.qlist::-webkit-scrollbar{width:10px}
+.qlist::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:10px;border:3px solid transparent;background-clip:content-box}
+.qrow{
+  display:grid;grid-template-columns:28px 40px minmax(0,1fr) 56px 28px;
+  gap:12px;align-items:center;height:56px;padding:0 10px;border-radius:12px;
+  transition:background var(--dur) var(--ease);
+}
+.qrow:hover{background:rgba(255,255,255,.08)}
+.qrow.is-cur{background:rgba(255,255,255,.16)}
+.qrow.is-cur .a,.qrow.is-cur .dur,.qrow.is-cur .idx{color:rgba(255,255,255,.86)}
+.qrow .idx{font-size:12px;color:rgba(255,255,255,.66);text-align:center}
+.qrow .cov{
+  width:40px;height:40px;border-radius:8px;display:grid;place-items:center;
+  font:600 14px var(--font);color:rgba(255,255,255,.9);
+  background:linear-gradient(150deg,var(--c1),var(--c2));
+}
+.qrow .t{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qrow .a{display:block;font-size:13px;color:rgba(255,255,255,.66);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qrow .dur{font-size:13px;color:rgba(255,255,255,.66);text-align:right}
+.qrow .grip{width:24px;height:24px;display:grid;place-items:center;color:rgba(255,255,255,.34);border-radius:6px;cursor:grab}
+.qrow:hover .grip{color:rgba(255,255,255,.7)}
+.qrow .grip .ic{width:14px;height:14px;transform:rotate(90deg)}
+.wave{display:flex;align-items:flex-end;gap:2px;width:13px;height:14px;justify-self:center}
+.wave i{flex:1;background:#fff;border-radius:1px}
+.wave i:nth-child(1){height:50%}
+.wave i:nth-child(2){height:100%}
+.wave i:nth-child(3){height:34%}
+.secttl{font-size:12px;font-weight:600;color:rgba(255,255,255,.66);padding:14px 10px 4px}
+</style>
+</head>
+<body style="--tint:#6B1526">
+
+<div class="scene">
+  <nav class="tabs">
+  <a href="nowplaying.html">正在播放</a>
+  <a href="comments.html">评论</a>
+  <a class="is-active" href="queue.html">队列</a>
+  <a href="similar.html">相似</a>
+</nav>
+  <div class="stage wide">
+    <section class="left">
+      <div class="head">
+        <div class="from">播放队列 · 来自《通勤歌单》</div>
+        <h1>接下来</h1>
+        <div class="artist">32 首 · 剩 27 首 · 48 分钟</div>
+        <div class="rule"></div>
+      </div>
+
+      <div class="qtools">
+        <span class="n">列表循环</span>
+        <span class="sp"></span>
+        <button><svg class="ic"><use href="icons.svg#i-shuffle"/></svg>随机打乱</button>
+        <button><svg class="ic"><use href="icons.svg#i-trash"/></svg>清空</button>
+      </div>
+
+      <div class="qlist">
+        <div class="secttl">正在播放</div>
+        <div class="qrow is-cur">
+          <span class="wave"><i></i><i></i><i></i></span>
+          <span class="cov" style="--c1:#9B8AA6;--c2:#584A61">晴</span>
+          <span><span class="t">晴天</span><span class="a">周杰伦 · 叶惠美</span></span>
+          <span class="dur">04:29</span>
+          <span class="grip"><svg class="ic"><use href="icons.svg#i-more"/></svg></span>
+        </div>
+
+        <div class="secttl">接下来</div>
+        <div class="qrow">
+          <span class="idx">2</span>
+          <span class="cov" style="--c1:#8FA598;--c2:#4B5A51">稻</span>
+          <span><span class="t">稻香</span><span class="a">周杰伦 · 魔杰座</span></span>
+          <span class="dur">03:43</span>
+          <span class="grip"><svg class="ic"><use href="icons.svg#i-more"/></svg></span>
+        </div>
+
+        <div class="qrow">
+          <span class="idx">3</span>
+          <span class="cov" style="--c1:#B79A94;--c2:#6A504B">起</span>
+          <span><span class="t">起风了</span><span class="a">买辣椒也用券</span></span>
+          <span class="dur">05:11</span>
+          <span class="grip"><svg class="ic"><use href="icons.svg#i-more"/></svg></span>
+        </div>
+
+        <div class="qrow">
+          <span class="idx">4</span>
+          <span class="cov" style="--c1:#8D9BB0;--c2:#4A5668">夜</span>
+          <span><span class="t">夜曲</span><span class="a">周杰伦 · 十一月的萧邦</span></span>
+          <span class="dur">03:48</span>
+          <span class="grip"><svg class="ic"><use href="icons.svg#i-more"/></svg></span>
+        </div>
+
+        <div class="qrow">
+          <span class="idx">5</span>
+          <span class="cov" style="--c1:#B0A48C;--c2:#615846">一</span>
+          <span><span class="t">一路向北</span><span class="a">周杰伦 · 头文字D 原声带</span></span>
+          <span class="dur">04:04</span>
+          <span class="grip"><svg class="ic"><use href="icons.svg#i-more"/></svg></span>
+        </div>
+
+        <div class="qrow">
+          <span class="idx">6</span>
+          <span class="cov" style="--c1:#A79CB8;--c2:#5C5468">兰</span>
+          <span><span class="t">兰亭序</span><span class="a">周杰伦 · 魔杰座</span></span>
+          <span class="dur">04:13</span>
+          <span class="grip"><svg class="ic"><use href="icons.svg#i-more"/></svg></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="right">
+  <div class="cover-w">
+    <div class="cover">
+      <div>
+        <div class="kb">晴天</div>
+        <div class="kb2">叶惠美</div>
+      </div>
+      <div class="sub">周杰伦 · 2003 · 阿尔发音乐</div>
+    </div>
+  </div>
+</section>
+  </div>
+</div>
+
+<div class="playbar">
+  <button class="pb-close" title="收起"><svg class="ic"><use href="icons.svg#i-chevron-down"/></svg></button>
+  <button class="pb-block pb-aux" title="收藏"><svg class="ic"><use href="icons.svg#i-heart"/></svg></button>
+  <div class="pb-block pb-progress">
+    <div class="track"><i style="width:32%"></i></div>
+    <div class="t"><span>1:25</span><span class="right">4:29</span></div>
+  </div>
+  <div class="pb-block pb-ctls onwhite">
+    <button class="ctl" title="随机播放"><svg class="ic"><use href="icons.svg#i-shuffle"/></svg></button>
+    <button class="ctl" title="上一首"><svg class="ic"><use href="icons.svg#i-prev"/></svg></button>
+    <button class="play" title="暂停"><svg class="ic"><use href="icons.svg#i-pause"/></svg></button>
+    <button class="ctl" title="下一首"><svg class="ic"><use href="icons.svg#i-next"/></svg></button>
+    <button class="ctl is-on" title="列表循环"><svg class="ic"><use href="icons.svg#i-repeat"/></svg></button>
+  </div>
+  <button class="pb-block pb-aux wide" title="队列"><svg class="ic"><use href="icons.svg#i-queue"/></svg></button>
+  <button class="pb-block pb-aux wide" title="音量"><svg class="ic"><use href="icons.svg#i-volume"/></svg></button>
+</div>
+</body>
+</html>

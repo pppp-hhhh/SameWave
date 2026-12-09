@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="dsh-design" content="desktop">
+<title>合源 · 评论</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="nowpage.css">
+<style>
+.cmt-head{display:flex;align-items:center;gap:16px;margin:22px 0 6px;flex:none}
+.segs{display:flex;gap:16px}
+.segs button{
+  font-size:13px;font-weight:600;color:rgba(255,255,255,.66);
+  padding:4px 0;border-bottom:2px solid transparent;
+  transition:color var(--dur) var(--ease),border-color var(--dur) var(--ease);
+}
+.segs button:hover{color:rgba(255,255,255,.8)}
+.segs button.is-active{color:#fff;border-color:#fff}
+.cmt-head .count{margin-left:auto;font-size:13px;color:rgba(255,255,255,.68)}
+.write{
+  height:34px;padding:0 14px;border-radius:var(--r-pill);flex:none;
+  display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;
+  color:#fff;background:rgba(255,255,255,.16);transition:background var(--dur) var(--ease);
+}
+.write:hover{background:rgba(255,255,255,.26)}
+.write .ic{width:14px;height:14px}
+
+.list{flex:1;min-height:0;overflow-y:auto;padding:10px 8px 20px 0;margin-left:-8px}
+.list::-webkit-scrollbar{width:10px}
+.list::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:10px;border:3px solid transparent;background-clip:content-box}
+.cmt{display:flex;gap:12px;padding:14px 0}
+.cmt + .cmt{border-top:1px solid rgba(255,255,255,.10)}
+.av{
+  width:34px;height:34px;border-radius:50%;flex:none;display:grid;place-items:center;
+  font:600 14px var(--font);color:#1A0508;background:rgba(255,255,255,.82);
+}
+.body{min-width:0;flex:1}
+.who{display:flex;align-items:baseline;gap:8px}
+.who b{font-size:13px;font-weight:600}
+.who span{font-size:12px;color:rgba(255,255,255,.66)}
+.text{margin:5px 0 0;font-size:14px;line-height:1.55;color:rgba(255,255,255,.92)}
+.quote{
+  margin:9px 0 0;padding:2px 0 2px 12px;border-left:2px solid rgba(255,255,255,.28);
+  font-size:13px;line-height:1.55;color:rgba(255,255,255,.70);
+}
+.quote b{color:rgba(255,255,255,.85);font-weight:600}
+.acts{display:flex;align-items:center;gap:18px;margin-top:8px}
+.acts button{
+  display:inline-flex;align-items:center;gap:5px;min-height:26px;padding:0 2px;
+  font-size:12px;color:rgba(255,255,255,.68);
+  transition:color var(--dur) var(--ease);
+}
+.acts button:hover{color:#fff}
+.acts .ic{width:13px;height:13px}
+</style>
+</head>
+<body style="--tint:#6B1526">
+
+<div class="scene">
+  <nav class="tabs">
+  <a href="nowplaying.html">正在播放</a>
+  <a class="is-active" href="comments.html">评论</a>
+  <a href="queue.html">队列</a>
+  <a href="similar.html">相似</a>
+</nav>
+  <div class="stage wide">
+    <section class="left">
+      <div class="head">
+        <div class="from">来自《通勤歌单》</div>
+        <h1>晴天</h1>
+        <div class="artist">周杰伦</div>
+        <div class="rule"></div>
+      </div>
+
+      <div class="cmt-head">
+        <div class="segs"><button class="is-active">最热</button><button>最新</button></div>
+        <span class="count">12,486 条</span>
+        <button class="write"><svg class="ic"><use href="icons.svg#i-plus"/></svg>写评论</button>
+      </div>
+
+      <div class="list">
+        <article class="cmt">
+          <span class="av">林</span>
+          <div class="body">
+            <div class="who"><b>林间有风</b><span>3 天前</span></div>
+            <p class="text">凌晨四点在出租车上第一次听到，司机和我一句话都没说。</p>
+            <div class="acts">
+              <button><svg class="ic"><use href="icons.svg#i-heart"/></svg>21K</button>
+              <button>回复</button>
+            </div>
+          </div>
+        </article>
+
+        <article class="cmt">
+          <span class="av">海</span>
+          <div class="body">
+            <div class="who"><b>海边的卡夫卡</b><span>2 天前</span></div>
+            <p class="text">「隔着一层水」这个形容太准了。</p>
+            <div class="quote"><b>@月海：</b>像隔着一层水在唱，离得那么近又那么远。</div>
+            <div class="acts">
+              <button><svg class="ic"><use href="icons.svg#i-heart"/></svg>214</button>
+              <button>回复</button>
+            </div>
+          </div>
+        </article>
+
+        <article class="cmt">
+          <span class="av">陈</span>
+          <div class="body">
+            <div class="who"><b>陈三岁</b><span>1 月 3 日</span></div>
+            <p class="text">那一整个夏天都在循环这首。换了三次住处、两份工作，丢了几副耳机，它还在我歌单最上面。</p>
+            <div class="acts">
+              <button><svg class="ic"><use href="icons.svg#i-heart"/></svg>1,988</button>
+              <button>回复</button>
+            </div>
+          </div>
+        </article>
+
+        <article class="cmt">
+          <span class="av">林</span>
+          <div class="body">
+            <div class="who"><b>林间有风</b><span>1 天前</span></div>
+            <p class="text">和《Blonde》里那首给我的感觉是一样的。</p>
+            <div class="quote"><b>@海边的卡夫卡：</b>「隔着一层水」这个形容太准了。</div>
+            <div class="acts">
+              <button><svg class="ic"><use href="icons.svg#i-heart"/></svg>97</button>
+              <button>回复</button>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="right">
+  <div class="cover-w">
+    <div class="cover">
+      <div>
+        <div class="kb">晴天</div>
+        <div class="kb2">叶惠美</div>
+      </div>
+      <div class="sub">周杰伦 · 2003 · 阿尔发音乐</div>
+    </div>
+  </div>
+</section>
+  </div>
+</div>
+
+<div class="playbar">
+  <button class="pb-close" title="收起"><svg class="ic"><use href="icons.svg#i-chevron-down"/></svg></button>
+  <button class="pb-block pb-aux" title="收藏"><svg class="ic"><use href="icons.svg#i-heart"/></svg></button>
+  <div class="pb-block pb-progress">
+    <div class="track"><i style="width:32%"></i></div>
+    <div class="t"><span>1:25</span><span class="right">4:29</span></div>
+  </div>
+  <div class="pb-block pb-ctls onwhite">
+    <button class="ctl" title="随机播放"><svg class="ic"><use href="icons.svg#i-shuffle"/></svg></button>
+    <button class="ctl" title="上一首"><svg class="ic"><use href="icons.svg#i-prev"/></svg></button>
+    <button class="play" title="暂停"><svg class="ic"><use href="icons.svg#i-pause"/></svg></button>
+    <button class="ctl" title="下一首"><svg class="ic"><use href="icons.svg#i-next"/></svg></button>
+    <button class="ctl is-on" title="列表循环"><svg class="ic"><use href="icons.svg#i-repeat"/></svg></button>
+  </div>
+  <button class="pb-block pb-aux wide" title="队列"><svg class="ic"><use href="icons.svg#i-queue"/></svg></button>
+  <button class="pb-block pb-aux wide" title="音量"><svg class="ic"><use href="icons.svg#i-volume"/></svg></button>
+</div>
+</body>
+</html>

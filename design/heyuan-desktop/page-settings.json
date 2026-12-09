@@ -53,6 +53,12 @@
         "kind": "desktop",
         "size": "1280x800"
       }
+    },
+    "local.html": {
+      "original": {
+        "kind": "desktop",
+        "size": "1280x800"
+      }
     }
   },
   "devices": [

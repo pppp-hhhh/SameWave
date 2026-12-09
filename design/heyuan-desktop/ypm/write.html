@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="dsh-design" content="desktop">
+<title>合源 · 写评论</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="nowpage.css">
+<style>
+/* 背景保持评论页，压暗 */
+.scrim{
+  position:fixed;inset:0;z-index:40;
+  background:rgba(8,4,6,.62);
+  -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
+}
+.sheet{
+  position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:41;
+  width:560px;border-radius:var(--r-card);background:var(--surface);
+  box-shadow:var(--shadow-pop);padding:22px 22px 18px;
+  display:flex;flex-direction:column;gap:14px;
+}
+.sheet .top{display:flex;align-items:center;gap:10px}
+.sheet .top h2{margin:0;font:700 17px/1.3 var(--font);letter-spacing:-.02em}
+.sheet .top .song{margin-left:auto;font-size:12px;color:var(--text-3)}
+.sheet .top .x{
+  width:28px;height:28px;border-radius:50%;display:grid;place-items:center;flex:none;
+  color:var(--text-3);transition:background var(--dur) var(--ease),color var(--dur) var(--ease);
+}
+.sheet .top .x:hover{background:var(--surface-2);color:var(--text)}
+.sheet .top .x .ic{width:14px;height:14px}
+.area{
+  position:relative;border-radius:var(--r-m);background:var(--surface-2);
+  padding:14px 16px;min-height:128px;display:flex;
+  border:1px solid transparent;transition:border-color var(--dur) var(--ease);
+}
+.area:focus-within{border-color:rgba(255,255,255,.35)}
+.area textarea{
+  flex:1;resize:none;border:0;outline:none;background:none;
+  font:14px/1.65 var(--font);color:var(--text);letter-spacing:inherit;
+}
+.area textarea::placeholder{color:var(--text-3)}
+.area .ph{position:absolute;left:16px;top:13px;font-size:14px;color:var(--text-3);pointer-events:none}
+.tools{display:flex;align-items:center;gap:8px}
+.tools button{
+  height:28px;padding:0 10px;border-radius:var(--r-pill);font-size:12px;
+  display:inline-flex;align-items:center;gap:5px;color:var(--text-2);
+  background:var(--surface-2);transition:background var(--dur) var(--ease),color var(--dur) var(--ease);
+}
+.tools button:hover{background:var(--surface-3);color:var(--text)}
+.tools .ic{width:13px;height:13px}
+.tools .count{margin-left:auto;font-size:12px;color:var(--text-3)}
+.sheet .foot{display:flex;align-items:center;gap:10px;justify-content:flex-end}
+.sheet .foot .hint{margin-right:auto;font-size:12px;color:var(--text-3)}
+.btn{
+  height:36px;padding:0 20px;border-radius:var(--r-pill);font-size:14px;font-weight:600;
+  transition:background var(--dur) var(--ease),opacity var(--dur) var(--ease);
+}
+.btn.ghost{background:var(--surface-2);color:var(--text-2)}
+.btn.ghost:hover{background:var(--surface-3);color:var(--text)}
+.btn.primary{background:#fff;color:#0A0A0B}
+.btn.primary:hover{opacity:.9}
+</style>
+</head>
+<body style="--tint:#6B1526">
+
+<div class="scene">
+  <nav class="tabs">
+    <a href="nowplaying.html">正在播放</a>
+    <a class="is-active" href="comments.html">评论</a>
+    <a href="queue.html">队列</a>
+    <a href="similar.html">相似</a>
+  </nav>
+
+  <div class="stage wide">
+    <section class="left">
+      <div class="head">
+        <div class="from">来自《通勤歌单》</div>
+        <h1>晴天</h1>
+        <div class="artist">周杰伦</div>
+        <div class="rule"></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="scrim"></div>
+
+<div class="sheet" role="dialog" aria-label="写评论">
+  <div class="top">
+    <h2>写评论</h2>
+    <span class="song">晴天 · 周杰伦</span>
+    <button class="x" title="关闭"><svg class="ic"><use href="icons.svg#i-xmark"/></svg></button>
+  </div>
+
+  <div class="area">
+    <span class="ph">说点什么…</span>
+    <textarea aria-label="评论内容"></textarea>
+  </div>
+
+  <div class="tools">
+    <button><svg class="ic"><use href="icons.svg#i-sparkles"/></svg>表情</button>
+    <button><svg class="ic"><use href="icons.svg#i-person"/></svg>@ 好友</button>
+    <span class="count">0 / 500</span>
+  </div>
+
+  <div class="foot">
+    <span class="hint">发布后会同步到你登录的平台账号</span>
+    <button class="btn ghost">取消</button>
+    <button class="btn primary">发布</button>
+  </div>
+</div>
+
+</body>
+</html>

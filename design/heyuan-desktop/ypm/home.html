@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="dsh-design" content="desktop">
+<title>合源 · 晚上好</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<style>
+/* 两个大卡 */
+.hero{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.hero-card{
+  position:relative;height:180px;border-radius:var(--r-card);overflow:hidden;
+  background:var(--surface);padding:22px 24px;display:flex;align-items:center;
+}
+.hero-card .txt{position:relative;z-index:2;min-width:0}
+.hero-card .kicker{
+  font-size:13px;color:var(--text-3);display:flex;align-items:center;gap:6px;letter-spacing:0;
+}
+.hero-card .kicker .ic{width:13px;height:13px}
+.hero-card h3{margin:8px 0 0;font:800 28px/1.1 var(--font);letter-spacing:-.03em}
+.hero-card p{margin:7px 0 0;font-size:13px;color:var(--text-2)}
+.hero-card .pill{margin-top:16px}
+/* 右侧封面堆叠 */
+.stack{position:absolute;right:-18px;top:0;bottom:0;width:240px;z-index:1}
+.stack i{
+  position:absolute;display:block;border-radius:12px;box-shadow:0 16px 34px rgba(0,0,0,.5);
+  background:linear-gradient(150deg,var(--c1),var(--c2));
+}
+.stack i:nth-child(1){width:118px;height:118px;right:108px;top:16px;transform:rotate(-8deg)}
+.stack i:nth-child(2){width:124px;height:124px;right:56px;top:28px;transform:rotate(3deg)}
+.stack i:nth-child(3){width:130px;height:130px;right:-6px;top:22px;transform:rotate(11deg)}
+/* 发光底 */
+.glow{
+  position:absolute;right:-40px;top:0;bottom:0;width:320px;z-index:0;
+  background:radial-gradient(circle at 70% 50%,var(--glow,rgba(200,40,120,.55)),transparent 68%);
+  filter:blur(6px);
+}
+
+/* 三张横条卡 */
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:16px}
+.mini{
+  height:72px;border-radius:var(--r-l);background:var(--surface);
+  display:flex;align-items:center;gap:12px;padding:0 12px 0 12px;
+  cursor:pointer;transition:background var(--dur) var(--ease);
+}
+.mini:hover{background:var(--surface-hover)}
+.mini .cov{
+  width:48px;height:48px;border-radius:10px;flex:none;display:grid;place-items:center;
+  background:linear-gradient(150deg,var(--c1),var(--c2));
+  font:600 14px var(--font);color:rgba(255,255,255,.85);
+}
+.mini .txt{min-width:0;flex:1}
+.mini .t{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini .s{display:flex;align-items:center;gap:5px;font-size:13px;color:var(--text-3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini .s .ic{width:12px;height:12px;flex:none}
+.mini .go{
+  width:32px;height:32px;border-radius:50%;flex:none;display:grid;place-items:center;
+  background:var(--surface-2);color:var(--text);
+  transition:background var(--dur) var(--ease);
+}
+.mini:hover .go{background:var(--surface-3)}
+.mini .go .ic{width:13px;height:13px}
+
+/* 歌单横向 */
+.shelf{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px}
+.pl{cursor:pointer;min-width:0}
+.pl-cover{
+  position:relative;aspect-ratio:1/1;border-radius:var(--r-l);overflow:hidden;
+  background:linear-gradient(150deg,var(--c1),var(--c2));
+  transition:transform var(--dur-slow) var(--ease-out);
+}
+.pl:hover .pl-cover{transform:translateY(-3px)}
+.pl-cover .glyph{
+  position:absolute;inset:0;display:grid;place-items:center;
+  font:700 44px var(--font);color:rgba(255,255,255,.28);letter-spacing:-.02em;
+}
+.pl-cover .dot{
+  position:absolute;right:10px;bottom:10px;width:7px;height:7px;border-radius:50%;
+  box-shadow:0 0 0 2px rgba(10,10,11,.55);
+}
+.pl-t{margin-top:10px;font-size:13px;font-weight:500;line-height:1.35;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-t a{display:inline-block;padding:5px 0;margin:-5px 0}
+.pl-s{margin-top:2px;font-size:13px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style>
+</head>
+<body>
+
+<nav class="rail">
+  <a class="logo" href="home.html" aria-label="合源">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+      <path d="M6 15V9"/><path d="M10 18V6"/><path d="M14 16V8"/><path d="M18 13.5v-3"/>
+    </svg>
+  </a>
+  <div class="items">
+    <a class="is-active" href="home.html" title="首页"><svg class="ic"><use href="icons.svg#i-house"/></svg></a>
+    <a href="library.html" title="发现"><svg class="ic"><use href="icons.svg#i-compass"/></svg></a>
+    <a href="playlist.html" title="我的歌单"><svg class="ic"><use href="icons.svg#i-library"/></svg></a>
+    <a href="search.html" title="搜索"><svg class="ic"><use href="icons.svg#i-search"/></svg></a>
+  </div>
+  <div class="gap"></div>
+  <a href="settings.html" title="设置"><svg class="ic"><use href="icons.svg#i-settings"/></svg></a>
+  <span class="avatar">林</span>
+</nav>
+
+<main class="main">
+  <div class="greet">
+    <div class="date">11 月 23 日 星期一</div>
+    <h1>晚上好，林鹏辉</h1>
+  </div>
+
+  <section class="hero">
+    <article class="hero-card">
+      <div class="txt">
+        <span class="kicker">每天 6:00 更新</span>
+        <h3>每日精选</h3>
+        <p>从《晴天》开始 · 三个平台合在一起算</p>
+        <button class="pill"><svg class="ic"><use href="icons.svg#i-play"/></svg>播放</button>
+      </div>
+      <div class="stack">
+        <i style="--c1:#8E7F6A;--c2:#3A3020"></i>
+        <i style="--c1:#6E7F8E;--c2:#242C34"></i>
+        <i style="--c1:#3E6E8E;--c2:#122430"></i>
+      </div>
+    </article>
+
+    <article class="hero-card">
+      <div class="glow" style="--glow:rgba(206,44,120,.5)"></div>
+      <div class="txt">
+        <span class="kicker"><svg class="ic"><use href="icons.svg#i-waveform"/></svg>私人漫游</span>
+        <h3>三个平台混着放</h3>
+        <p>不重复 · 已换源 6 首</p>
+        <button class="pill"><svg class="ic"><use href="icons.svg#i-pause"/></svg>暂停</button>
+      </div>
+      <div class="stack">
+        <i style="--c1:#D03A78;--c2:#3A0A22;width:132px;height:132px;right:24px;top:20px;transform:rotate(8deg)"></i>
+      </div>
+    </article>
+  </section>
+
+  <section class="row3">
+    <article class="mini">
+      <span class="cov" style="--c1:#C79A5E;--c2:#5E4020">夜</span>
+      <span class="txt">
+        <span class="t">深夜曲目</span>
+        <span class="s">适合夜里放的慢歌</span>
+      </span>
+      <span class="go"><svg class="ic"><use href="icons.svg#i-play"/></svg></span>
+    </article>
+
+    <article class="mini">
+      <span class="cov" style="--c1:#7E6E9A;--c2:#2A2038">漫</span>
+      <span class="txt">
+        <span class="t">漫游发现</span>
+        <span class="s"><svg class="ic"><use href="icons.svg#i-sparkles"/></svg>从你没听过的开始</span>
+      </span>
+      <span class="go"><svg class="ic"><use href="icons.svg#i-play"/></svg></span>
+    </article>
+
+    <article class="mini">
+      <span class="cov" style="--c1:#5E7E9A;--c2:#1E2A38">2</span>
+      <span class="txt">
+        <span class="t">回到 2016</span>
+        <span class="s"><svg class="ic"><use href="icons.svg#i-clock"/></svg>那年一直在循环的</span>
+      </span>
+      <span class="go"><svg class="ic"><use href="icons.svg#i-play"/></svg></span>
+    </article>
+  </section>
+
+  <div class="h2">
+    <h2>为你推荐</h2>
+    <div class="navs">
+      <button title="上一组"><svg class="ic"><use href="icons.svg#i-chevron-left"/></svg></button>
+      <button title="下一组"><svg class="ic"><use href="icons.svg#i-chevron"/></svg></button>
+    </div>
+  </div>
+
+  <section class="shelf">
+    <article class="pl">
+      <div class="pl-cover" style="--c1:#7B6A8E;--c2:#2A2234">
+        <span class="glyph">晚</span><span class="dot" style="background:var(--netease)"></span>
+      </div>
+      <div class="pl-t"><a href="playlist.html" style="color:inherit">晚风轻轻吹</a></div>
+      <div class="pl-s">网易云 · 128 首</div>
+    </article>
+
+    <article class="pl">
+      <div class="pl-cover" style="--c1:#5E7E8E;--c2:#1C2A30">
+        <span class="glyph">海</span><span class="dot" style="background:var(--kugou)"></span>
+      </div>
+      <div class="pl-t">海边与白噪音</div>
+      <div class="pl-s">酷狗 · 64 首</div>
+    </article>
+
+    <article class="pl">
+      <div class="pl-cover" style="--c1:#8E8A7E;--c2:#34322A">
+        <span class="glyph">工</span><span class="dot" style="background:var(--qq)"></span>
+      </div>
+      <div class="pl-t">专注工作</div>
+      <div class="pl-s">QQ 音乐 · 92 首</div>
+    </article>
+
+    <article class="pl">
+      <div class="pl-cover" style="--c1:#8E5E7E;--c2:#341C2A">
+        <span class="glyph">夜</span><span class="dot" style="background:var(--netease)"></span>
+      </div>
+      <div class="pl-t">深夜 R&amp;B</div>
+      <div class="pl-s">网易云 · 76 首</div>
+    </article>
+
+    <article class="pl">
+      <div class="pl-cover" style="--c1:#5E8E7E;--c2:#1C302A">
+        <span class="glyph">路</span><span class="dot" style="background:var(--kugou)"></span>
+      </div>
+      <div class="pl-t">公路旅行</div>
+      <div class="pl-s">酷狗 · 58 首</div>
+    </article>
+
+    <article class="pl">
+      <div class="pl-cover" style="--c1:#7E6A5E;--c2:#302520">
+        <span class="glyph">咖</span><span class="dot" style="background:var(--qq)"></span>
+      </div>
+      <div class="pl-t">咖啡馆</div>
+      <div class="pl-s">QQ 音乐 · 44 首</div>
+    </article>
+  </section>
+</main>
+
+<div class="playbar">
+  <div class="pb-block pb-now">
+    <span class="pb-cover">晴</span>
+    <div class="pb-meta">
+      <div class="pb-title">晴天</div>
+      <div class="pb-sub">周杰伦 · 叶惠美</div>
+    </div>
+    <button class="pb-heart" title="收藏"><svg class="ic"><use href="icons.svg#i-heart"/></svg></button>
+  </div>
+
+  <div class="pb-block pb-progress">
+    <div class="track"><i style="width:32%"></i></div>
+    <div class="t"><span>1:25</span><span class="right">4:29</span></div>
+  </div>
+
+  <div class="pb-block pb-ctls">
+    <button class="ctl" title="随机播放"><svg class="ic"><use href="icons.svg#i-shuffle"/></svg></button>
+    <button class="ctl" title="上一首"><svg class="ic"><use href="icons.svg#i-prev"/></svg></button>
+    <button class="play" title="暂停"><svg class="ic"><use href="icons.svg#i-pause"/></svg></button>
+    <button class="ctl" title="下一首"><svg class="ic"><use href="icons.svg#i-next"/></svg></button>
+    <button class="ctl is-on" title="列表循环"><svg class="ic"><use href="icons.svg#i-repeat"/></svg></button>
+  </div>
+
+  <button class="pb-block pb-aux" title="队列"><svg class="ic"><use href="icons.svg#i-queue"/></svg></button>
+  <button class="pb-block pb-aux" title="音量"><svg class="ic"><use href="icons.svg#i-volume"/></svg></button>
+</div>
+</body>
+</html>

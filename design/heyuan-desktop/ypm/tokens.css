@@ -1,0 +1,47 @@
+/* 合源 · 设计变量（YesPlayMusic 语汇：纯黑底 / 深灰面 / 超大字 / 大圆角 / 浮动胶囊）
+   参考 qier222/YesPlayMusic 新版界面：暗色 OLED、白色药丸控件、内容色取自封面。 */
+:root{
+  /* —— 基础面 —— */
+  --bg:#0A0A0B;
+  --surface:#161618;
+  --surface-2:#1E1E21;
+  --surface-3:#28282C;
+  --surface-hover:#232327;
+
+  /* —— 文字 —— */
+  --text:#FFFFFF;
+  --text-2:rgba(255,255,255,.66);
+  --text-3:rgba(255,255,255,.50);
+  --line:rgba(255,255,255,.08);
+
+  /* —— 强调：这套设计不用彩色主色，强调就是白 —— */
+  --accent:#FFFFFF;
+  --accent-ink:#0A0A0B;
+  --accent-soft:rgba(255,255,255,.10);
+
+  /* —— 数据色（仅用于平台标记这类信息点）—— */
+  --netease:#C4564A;
+  --kugou:#4A82C4;
+  --qq:#4A9E6E;
+  --positive:#4CC38A;
+
+  /* —— 圆角：大、统一 —— */
+  --r-s:10px;
+  --r-m:14px;
+  --r-l:18px;
+  --r-card:22px;
+  --r-xl:28px;
+  --r-pill:999px;
+
+  /* —— 阴影：只用在浮动层，纯黑里靠明度分层 —— */
+  --shadow-pop:0 18px 50px rgba(0,0,0,.6);
+
+  /* —— 字体：大字号、紧字距 —— */
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter","Helvetica Neue","PingFang SC","Microsoft YaHei",sans-serif;
+  --font-num:"SF Pro Display",-apple-system,"Inter","PingFang SC",sans-serif;
+
+  --ease:cubic-bezier(.25,.1,.25,1);
+  --ease-out:cubic-bezier(.16,1,.3,1);
+  --dur:170ms;
+  --dur-slow:260ms;
+}

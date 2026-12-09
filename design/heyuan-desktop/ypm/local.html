@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="dsh-design" content="desktop">
+<title>合源 · 本地音乐</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<style>
+.scan{
+  display:flex;align-items:center;gap:14px;padding:16px 18px;border-radius:var(--r-card);
+  background:var(--surface);margin-bottom:22px;
+}
+.scan .ico{
+  width:44px;height:44px;border-radius:var(--r-m);flex:none;display:grid;place-items:center;
+  background:var(--surface-2);color:var(--text);
+}
+.scan .ico .ic{width:20px;height:20px}
+.scan .txt{flex:1;min-width:0}
+.scan .txt b{font-size:14px;font-weight:600;display:block}
+.scan .txt p{margin:3px 0 0;font-size:13px;color:var(--text-3)}
+.scan .txt p b{display:inline;font-size:13px;color:var(--text-2)}
+.scan .track{
+  height:4px;border-radius:4px;background:var(--surface-3);overflow:hidden;margin-top:10px;width:100%;
+}
+.scan .track i{display:block;height:100%;width:62%;background:var(--text);border-radius:4px}
+.pills{display:flex;gap:8px;margin-bottom:20px}
+.pills button{
+  height:36px;padding:0 16px;border-radius:var(--r-pill);font-size:13px;font-weight:600;
+  color:var(--text-2);background:var(--surface);transition:all var(--dur) var(--ease);
+}
+.pills button:hover{background:var(--surface-2);color:var(--text)}
+.pills button.is-active{background:#fff;color:#0A0A0B}
+.pills .n{font-weight:500;opacity:.8;margin-left:5px}
+.lhead4{grid-template-columns:minmax(0,1fr) 120px 260px 60px}
+.row4{grid-template-columns:minmax(0,1fr) 120px 260px 60px}
+.fmt{
+  display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;
+  height:22px;padding:0 8px;border-radius:6px;color:var(--text);background:rgba(255,255,255,.12);
+}
+.fmt .hz{font-weight:500;color:var(--text-2)}
+.fmt.flat{background:rgba(196,86,74,.22)}
+.fmt.mp{background:rgba(74,130,196,.22)}
+.fmt.ac{background:rgba(255,255,255,.12)}
+.stats{display:flex;align-items:center;gap:18px;margin-top:16px;font-size:13px;color:var(--text-3)}
+.stats span{display:flex;align-items:center;gap:6px}
+.stats i{width:8px;height:8px;border-radius:2px;display:block;flex:none}
+.stats b{color:var(--text-2);font-weight:600}
+</style>
+</head>
+<body>
+
+<nav class="rail">
+  <a class="logo" href="home.html" aria-label="合源">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+      <path d="M6 15V9"/><path d="M10 18V6"/><path d="M14 16V8"/><path d="M18 13.5v-3"/>
+    </svg>
+  </a>
+  <div class="items">
+    <a href="home.html" title="首页"><svg class="ic"><use href="icons.svg#i-house"/></svg></a>
+    <a href="#" title="发现"><svg class="ic"><use href="icons.svg#i-compass"/></svg></a>
+    <a class="is-active" href="playlist.html" title="我的歌单"><svg class="ic"><use href="icons.svg#i-library"/></svg></a>
+    <a href="search.html" title="搜索"><svg class="ic"><use href="icons.svg#i-search"/></svg></a>
+  </div>
+  <div class="gap"></div>
+  <a href="settings.html" title="设置"><svg class="ic"><use href="icons.svg#i-settings"/></svg></a>
+  <span class="avatar">林</span>
+</nav>
+
+<main class="main">
+  <div class="greet">
+    <div class="date">只在本机扫描与索引 · 不上传 · 断网也能放</div>
+    <h1>本地音乐</h1>
+  </div>
+
+  <section class="scan">
+    <span class="ico"><svg class="ic"><use href="icons.svg#i-disc"/></svg></span>
+    <div class="txt">
+      <b>正在扫描 ~/Music</b>
+      <p>已索引 <b>806</b> / 1,284 · 跳过重复 24 · 剩余约 40 秒</p>
+      <div class="track"><i></i></div>
+    </div>
+    <button class="pill ghost">暂停</button>
+  </section>
+
+  <div class="pills">
+    <button class="is-active">全部<span class="n">1,284</span></button>
+    <button>无损<span class="n">218</span></button>
+    <button>重复<span class="n">24</span></button>
+  </div>
+
+  <div class="lhead lhead4"><span>曲目 / 歌手</span><span>格式</span><span>文件</span><span style="text-align:right">时长</span></div>
+
+  <div class="row row4 is-active">
+    <div class="song">
+      <span class="wave"><i></i><i></i><i></i></span>
+      <span class="cov" style="--c1:#9B8AA6;--c2:#584A61">晴</span>
+      <span class="txt"><span class="t">晴天</span><span class="a">周杰伦 · 叶惠美</span></span>
+    </div>
+    <span><span class="fmt flat">FLAC <span class="hz">44.1k</span></span></span>
+    <span class="dim">01 晴天.flac</span>
+    <span class="dur">04:29</span>
+  </div>
+
+  <div class="row row4">
+    <div class="song"><span class="cov" style="--c1:#8FA598;--c2:#4B5A51">稻</span><span class="txt"><span class="t">稻香</span><span class="a">周杰伦 · 魔杰座</span></span></div>
+    <span><span class="fmt mp">MP3 <span class="hz">320k</span></span></span>
+    <span class="dim">03 稻香.mp3</span>
+    <span class="dur">03:43</span>
+  </div>
+
+  <div class="row row4">
+    <div class="song"><span class="cov" style="--c1:#B79A94;--c2:#6A504B">起</span><span class="txt"><span class="t">起风了</span><span class="a">买辣椒也用券</span></span></div>
+    <span><span class="fmt mp">MP3 <span class="hz">320k</span></span></span>
+    <span class="dim">起风了 (Cover).mp3</span>
+    <span class="dur">05:11</span>
+  </div>
+
+  <div class="row row4">
+    <div class="song"><span class="cov" style="--c1:#8D9BB0;--c2:#4A5668">夜</span><span class="txt"><span class="t">夜曲</span><span class="a">周杰伦 · 十一月的萧邦</span></span></div>
+    <span><span class="fmt flat">FLAC <span class="hz">96k</span></span></span>
+    <span class="dim">02 夜曲.flac</span>
+    <span class="dur">03:48</span>
+  </div>
+
+  <div class="row row4">
+    <div class="song"><span class="cov" style="--c1:#B0A48C;--c2:#615846">一</span><span class="txt"><span class="t">一路向北</span><span class="a">周杰伦</span></span></div>
+    <span><span class="fmt">MP3 <span class="hz">192k</span></span></span>
+    <span class="dim">一路向北.mp3</span>
+    <span class="dur">04:04</span>
+  </div>
+
+  <div class="row row4">
+    <div class="song"><span class="cov" style="--c1:#A79CB8;--c2:#5C5468">兰</span><span class="txt"><span class="t">兰亭序</span><span class="a">周杰伦 · 魔杰座</span></span></div>
+    <span><span class="fmt ac">AAC <span class="hz">256k</span></span></span>
+    <span class="dim">兰亭序.m4a</span>
+    <span class="dur">04:13</span>
+  </div>
+
+  <div class="stats">
+    <span><i style="background:#C4564A"></i>FLAC <b>218</b></span>
+    <span><i style="background:#4A82C4"></i>MP3 <b>902</b></span>
+    <span><i style="background:#8A8A8E"></i>AAC <b>164</b></span>
+    <span style="margin-left:auto">占用 42.6 GB · 扫描目录 3 个 · 无标签 11</span>
+  </div>
+</main>
+
+<div class="playbar">
+  <div class="pb-block pb-now">
+    <span class="pb-cover">晴</span>
+    <div class="pb-meta">
+      <div class="pb-title">晴天</div>
+      <div class="pb-sub">周杰伦 · 叶惠美</div>
+    </div>
+    <button class="pb-heart" title="收藏"><svg class="ic"><use href="icons.svg#i-heart"/></svg></button>
+  </div>
+  <div class="pb-block pb-progress">
+    <div class="track"><i style="width:32%"></i></div>
+    <div class="t"><span>1:25</span><span class="right">4:29</span></div>
+  </div>
+  <div class="pb-block pb-ctls">
+    <button class="ctl" title="随机播放"><svg class="ic"><use href="icons.svg#i-shuffle"/></svg></button>
+    <button class="ctl" title="上一首"><svg class="ic"><use href="icons.svg#i-prev"/></svg></button>
+    <button class="play" title="暂停"><svg class="ic"><use href="icons.svg#i-pause"/></svg></button>
+    <button class="ctl" title="下一首"><svg class="ic"><use href="icons.svg#i-next"/></svg></button>
+    <button class="ctl is-on" title="列表循环"><svg class="ic"><use href="icons.svg#i-repeat"/></svg></button>
+  </div>
+  <button class="pb-block pb-aux" title="队列"><svg class="ic"><use href="icons.svg#i-queue"/></svg></button>
+  <button class="pb-block pb-aux" title="音量"><svg class="ic"><use href="icons.svg#i-volume"/></svg></button>
+</div>
+</body>
+</html>

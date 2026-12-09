@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="dsh-design" content="desktop">
+<title>合源 · 正在播放</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<style>
+/* 背景色取自封面主色 */
+body{background:var(--tint,#6B1526)}
+.scene{position:relative;height:calc(100% - 96px);overflow:hidden}
+
+/* 顶部胶囊 tab */
+.tabs{
+  position:absolute;top:20px;left:50%;transform:translateX(-50%);z-index:5;
+  display:flex;gap:8px;
+}
+.tabs a{
+  height:38px;padding:0 18px;border-radius:var(--r-pill);
+  display:inline-flex;align-items:center;font-size:13px;font-weight:600;
+  color:var(--text);background:rgba(255,255,255,.14);
+  transition:background var(--dur) var(--ease);
+}
+.tabs a:hover{background:rgba(255,255,255,.22)}
+.tabs a.is-active{background:#fff;color:#1A0508}
+
+/* 主体两列 */
+.stage{
+  height:100%;display:grid;grid-template-columns:minmax(0,480px) minmax(0,1fr);
+  padding:64px 0 0 56px;
+}
+.left{display:flex;flex-direction:column;justify-content:center;min-height:0;padding-right:24px}
+.from{font-size:13px;color:rgba(255,255,255,.55)}
+.left h1{margin:8px 0 0;font:800 40px/1.15 var(--font);letter-spacing:-.035em}
+.artist{margin-top:6px;font-size:14px;color:rgba(255,255,255,.68)}
+.rule{width:44px;height:2px;border-radius:2px;background:rgba(255,255,255,.32);margin:18px 0 0}
+
+/* 歌词：当前行超大粗体 */
+.lyrics{margin-top:auto;margin-bottom:auto;padding-top:26px;display:flex;flex-direction:column;gap:14px;overflow:hidden}
+.ly{margin:0;font:600 22px/1.35 var(--font);color:rgba(255,255,255,.58);
+  letter-spacing:-.02em;transition:color var(--dur) var(--ease)}
+.ly:hover{color:rgba(255,255,255,.75)}
+.ly.cur{font:800 44px/1.15 var(--font);color:#fff;letter-spacing:-.035em}
+
+/* 右侧倾斜封面 */
+.right{position:relative;display:flex;align-items:center;justify-content:center}
+.cover-w{position:relative;width:100%;height:100%;display:grid;place-items:center}
+.cover{
+  position:relative;width:420px;height:420px;border-radius:6px;overflow:hidden;
+  background:linear-gradient(150deg,#D03A78,#5E0A28 55%,#1A0510);
+  box-shadow:0 40px 80px rgba(0,0,0,.55);
+  transform:rotate(8deg);
+  display:flex;flex-direction:column;justify-content:space-between;padding:26px;
+}
+.cover .kb{display:block;font:800 40px/1.15 var(--font);letter-spacing:-.04em;color:#F2E6C8}
+.cover .kb2{display:block;font:800 40px/1.15 var(--font);letter-spacing:-.04em;color:#8E2A48;opacity:.85;margin-top:2px}
+.cover .sub{font-size:12px;color:rgba(255,255,255,.7);letter-spacing:.02em}
+
+/* 播放条在播放页的形态 */
+.playbar{left:20px;right:20px;bottom:16px}
+.pb-progress{max-width:none}
+.pb-close{
+  width:58px;height:58px;border-radius:50%;background:var(--surface);
+  display:grid;place-items:center;color:var(--text-2);flex:none;
+  transition:background var(--dur) var(--ease),color var(--dur) var(--ease);
+}
+.pb-close:hover{background:var(--surface-2);color:var(--text)}
+.pb-close .ic{width:19px;height:19px}
+.pb-ctls.onwhite{background:#fff;border-radius:var(--r-xl);padding:0 10px}
+.pb-ctls.onwhite .ctl{color:#1A0508}
+.pb-ctls.onwhite .ctl:hover{background:rgba(0,0,0,.08);color:#1A0508}
+.pb-ctls.onwhite .play{background:#1A0508;color:#fff}
+.pb-aux.wide{width:58px}
+</style>
+</head>
+<body>
+
+<div class="scene">
+  <nav class="tabs">
+    <a class="is-active" href="nowplaying.html">正在播放</a>
+    <a href="#">评论</a>
+    <a href="#">队列</a>
+    <a href="#">相似</a>
+  </nav>
+
+  <div class="stage">
+    <section class="left">
+      <div class="from">来自《通勤歌单》</div>
+      <h1>晴天</h1>
+      <div class="artist">周杰伦</div>
+      <div class="rule"></div>
+
+      <div class="lyrics">
+        <p class="ly">故事的小黄花 从出生那年就飘着</p>
+        <p class="ly">童年的荡秋千 随记忆一直晃到现在</p>
+        <p class="ly cur">吹着前奏望着天空<br>我想起花瓣试着掉落</p>
+        <p class="ly">为你翘课的那一天 花落的那一天</p>
+        <p class="ly">消失的下雨天 我好想再淋一遍</p>
+      </div>
+    </section>
+
+    <section class="right">
+      <div class="cover-w">
+        <div class="cover">
+          <div>
+            <div class="kb">晴天</div>
+            <div class="kb2">叶惠美</div>
+          </div>
+          <div class="sub">周杰伦 · 2003 · 阿尔发音乐</div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="playbar">
+  <button class="pb-close" title="收起"><svg class="ic"><use href="icons.svg#i-chevron-down"/></svg></button>
+
+  <button class="pb-block pb-aux" title="收藏"><svg class="ic"><use href="icons.svg#i-heart"/></svg></button>
+
+  <div class="pb-block pb-progress">
+    <div class="track"><i style="width:32%"></i></div>
+    <div class="t"><span>1:25</span><span class="right">4:29</span></div>
+  </div>
+
+  <div class="pb-block pb-ctls onwhite">
+    <button class="ctl" title="随机播放"><svg class="ic"><use href="icons.svg#i-shuffle"/></svg></button>
+    <button class="ctl" title="上一首"><svg class="ic"><use href="icons.svg#i-prev"/></svg></button>
+    <button class="play" title="暂停"><svg class="ic"><use href="icons.svg#i-pause"/></svg></button>
+    <button class="ctl" title="下一首"><svg class="ic"><use href="icons.svg#i-next"/></svg></button>
+    <button class="ctl is-on" title="列表循环"><svg class="ic"><use href="icons.svg#i-repeat"/></svg></button>
+  </div>
+
+  <button class="pb-block pb-aux wide" title="队列"><svg class="ic"><use href="icons.svg#i-queue"/></svg></button>
+  <button class="pb-block pb-aux wide" title="音量"><svg class="ic"><use href="icons.svg#i-volume"/></svg></button>
+</div>
+</body>
+</html>

@@ -16,6 +16,11 @@
 - **评论与歌单管理**：QQ 评论发表/删除/点赞，三平台歌单读取与写操作。
 - **歌单迁移**：跨平台读取歌单、去重并写入目标平台。
 - **终端交互**：无参数启动 Ratatui TUI，脚本化命令共用同一个 `samewave` 二进制。
+- **桌面客户端**：`music-desktop` 用 GPUI Kit 实现设计稿中的首页、搜索、音乐库、
+  本地库、账号、设置与正在播放页，复用同一套真实平台适配器；专辑/歌单点击后
+  直接载入播放队列并进入正在播放的队列 tab；正在播放页加载真实专辑封面并按
+  封面主色渲染背景；支持浅色/深色主题、系统媒体控制、全局快捷键、菜单栏/托盘
+  与独立迷你播放器。
 - **本地曲库**：扫描本地目录、读取标签、维护索引并直接播放；TUI 内可直接
   选择歌曲文件夹并后台扫描。
 - **浏览器登录导入**：自动识别本机浏览器与 profile，选择后读取网易云 / QQ Cookie。
@@ -26,11 +31,19 @@
 
 ### 环境要求
 
-- Rust 1.75 或更高版本
+- Rust 1.85 或更高版本（`music-desktop` 使用 edition 2024）
 - macOS / Linux / Windows
 - 可访问网易云、酷狗和 QQ 音乐的网络环境
 
-### 安装与构建
+### macOS 桌面端安装（Beta）
+
+从 [GitHub Releases](https://github.com/pppp-hhhh/SameWave/releases) 下载
+`SameWave-<tag>-macos-universal.dmg`，双击挂载后把 `SameWave.app` 拖入
+「应用程序」。安装不需要管理员密码；未签名的 Beta 首次启动可能被 Gatekeeper
+拦截，需要在「系统设置 → 隐私与安全性」中允许。设计说明见
+[docs/INSTALLER.md](docs/INSTALLER.md)。
+
+### 从源码构建
 
 ```bash
 git clone https://github.com/pppp-hhhh/SameWave.git
@@ -38,7 +51,8 @@ cd SameWave
 cargo build --release
 ```
 
-构建产物位于 `target/release/samewave`。也可以直接安装到当前 Cargo 的
+构建产物位于 `target/release/samewave`（CLI/TUI）与
+`target/release/music-desktop`（桌面端）。也可以直接安装 CLI 到当前 Cargo 的
 可执行目录：
 
 ```bash
@@ -47,10 +61,11 @@ cargo install --path crates/music-cli
 
 ### Beta 预发布
 
-预发布包由 GitHub Actions 构建，支持 macOS Apple Silicon / Intel、Linux x86_64
-和 Windows x86_64。可从 [GitHub Releases](https://github.com/pppp-hhhh/SameWave/releases)
-下载，包含未签名二进制与 SHA-256 校验文件。Beta 接口与体验可能继续变化；
-发布与校验流程见 [docs/RELEASING.md](docs/RELEASING.md)。
+预发布包由 GitHub Actions 构建，包含 macOS Universal 桌面端 DMG，以及
+macOS Apple Silicon / Intel、Linux x86_64、Windows x86_64 的 CLI 压缩包。
+可从 [GitHub Releases](https://github.com/pppp-hhhh/SameWave/releases) 下载，
+每个产物都附 SHA-256 校验文件。Beta 接口与体验可能继续变化；发布与校验流程见
+[docs/RELEASING.md](docs/RELEASING.md)。
 
 ### 常用命令
 
@@ -68,6 +83,7 @@ cargo run --release -- refresh kugou
 cargo run --release -- logout --all
 cargo run --release -- local scan ~/Music
 cargo run --release -- local play "晴天"
+cargo run -p music-desktop            # GPUI Kit 桌面端
 ```
 
 安装或用 Release 包解压后，命令名统一为 `samewave`：
@@ -80,7 +96,7 @@ samewave search "晴天"
 
 ## 🧱 架构
 
-SameWave 是一个 Rust workspace，由 7 个 crate 组成。依赖方向自上而下，下层不反向依赖上层。
+SameWave 是一个 Rust workspace，由 8 个 crate 组成。依赖方向自上而下，下层不反向依赖上层。
 
 | Crate             | 职责                                                     |
 | ----------------- | -------------------------------------------------------- |
@@ -91,6 +107,7 @@ SameWave 是一个 Rust workspace，由 7 个 crate 组成。依赖方向自上�
 | `music-local`   | 本地音乐扫描、标签解析、索引与导入导出                   |
 | `music-player`  | 播放队列、歌词同步、音频输出与播放控制                   |
 | `music-cli`     | CLI 与 Ratatui TUI 入口                                  |
+| `music-desktop` | GPUI Kit 桌面端：真实搜索、播放、换源、账号与本地库界面 |
 
 ### 平台边界
 
@@ -105,10 +122,11 @@ SameWave 是一个 Rust workspace，由 7 个 crate 组成。依赖方向自上�
 | 模块                                      | 状态                               |
 | ----------------------------------------- | ---------------------------------- |
 | 领域模型 / 匹配器 / 本地曲库 / CLI / TUI  | 可用                               |
+| GPUI Kit 桌面端                           | 可用；正在播放 / 评论 / 队列 / 相似页，支持真实封面与主色背景、歌曲右键菜单、队列插队重排、系统媒体控制、全局快捷键、菜单栏/托盘、迷你播放器与浅色/深色主题 |
 | 网易云网页版 / 酷狗公开接口 / QQ 社区 Web | 已接入，受平台可用性与账号权限影响 |
 | 聚合 / 换源 / 迁移 / 会话服务             | 已实现应用编排层                   |
 | 配置 / 加密凭据 / 播放状态存储            | 已实现基础能力                     |
-| 音效均衡器                                | 仍为规划骨架                       |
+| 音效均衡器                                | 10 段 EQ、7 个预设与实时参数已实现；响度归一化等仍在规划 |
 
 实际能力以 `cargo test` 与 CLI/TUI 运行结果为准。平台接口可能随时变化。
 
@@ -144,9 +162,14 @@ cargo test
 
 - [架构与数据流](docs/STRUCTURE.md)
 - [公开 API](docs/API.md)
+- [macOS 安装器设计](docs/INSTALLER.md)
+- [Beta 发布流程](docs/RELEASING.md)
 - [网易云调研](docs/NETEASE_RESEARCH.md)
 - [酷狗调研](docs/KUGOU_RESEARCH.md)
 - [QQ 音乐调研](docs/QQ_RESEARCH.md)
+- [Apple Music 调研](docs/APPLE_MUSIC_RESEARCH.md)
+- [Spotify 调研](docs/SPOTIFY_RESEARCH.md)
+- [咪咕音乐调研](docs/MIGU_RESEARCH.md)
 - [接口调研总报告](docs/音乐平台API调研报告.md)
 
 ## 📄 许可证

@@ -1,10 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
-    <linearGradient id="background" x1="112" y1="72" x2="914" y2="952" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#E8F3F0"/>
-      <stop offset="0.48" stop-color="#F8F6F1"/>
-      <stop offset="1" stop-color="#F7E9DF"/>
-    </linearGradient>
     <radialGradient id="disc" cx="0.42" cy="0.38" r="0.72">
       <stop offset="0" stop-color="#25282D"/>
       <stop offset="0.62" stop-color="#14161A"/>
@@ -22,9 +17,6 @@
       <feDropShadow dx="0" dy="9" stdDeviation="8" flood-color="#000000" flood-opacity="0.24"/>
     </filter>
   </defs>
-
-  <rect x="28" y="28" width="968" height="968" rx="220" fill="url(#background)"/>
-  <rect x="29.5" y="29.5" width="965" height="965" rx="218.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.56" stroke-width="3"/>
 
   <circle cx="512" cy="512" r="354" fill="url(#disc)" filter="url(#discShadow)"/>
   <circle cx="512" cy="512" r="340" fill="none" stroke="#4A4D52" stroke-opacity="0.48" stroke-width="3"/>

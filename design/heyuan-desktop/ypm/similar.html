@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="dsh-design" content="desktop">
+<title>合源 · 相似歌曲</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="nowpage.css">
+<style>
+.shead{display:flex;align-items:center;gap:10px;margin:22px 0 10px;flex:none}
+.shead h2{margin:0;font:700 15px/1.3 var(--font)}
+.shead .from-src{font-size:12px;color:rgba(255,255,255,.66)}
+.slist{flex:1;min-height:0;overflow-y:auto;padding:0 8px 20px 0;margin-left:-8px}
+.slist::-webkit-scrollbar{width:10px}
+.slist::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:10px;border:3px solid transparent;background-clip:content-box}
+.srow{
+  display:grid;grid-template-columns:40px minmax(0,1fr) 96px 56px;
+  gap:12px;align-items:center;height:58px;padding:0 10px;border-radius:12px;
+  transition:background var(--dur) var(--ease);
+}
+.srow:hover{background:rgba(255,255,255,.08)}
+.srow .cov{
+  width:40px;height:40px;border-radius:8px;display:grid;place-items:center;
+  font:600 14px var(--font);color:rgba(255,255,255,.9);
+  background:linear-gradient(150deg,var(--c1),var(--c2));
+}
+.srow .t{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srow .a{display:block;font-size:13px;color:rgba(255,255,255,.66);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sim{
+  font-size:11px;font-weight:700;color:rgba(255,255,255,.9);
+  background:rgba(255,255,255,.16);border-radius:6px;padding:3px 8px;
+  justify-self:end;white-space:nowrap;
+}
+.sim.hi{background:rgba(76,195,138,.26);color:#9BE3BC}
+.srow .dur{font-size:13px;color:rgba(255,255,255,.66);text-align:right}
+</style>
+</head>
+<body style="--tint:#6B1526">
+
+<div class="scene">
+  <nav class="tabs">
+    <a href="nowplaying.html">正在播放</a>
+    <a href="comments.html">评论</a>
+    <a href="queue.html">队列</a>
+    <a class="is-active" href="similar.html">相似</a>
+  </nav>
+
+  <div class="stage wide">
+    <section class="left">
+      <div class="head">
+        <div class="from">来自《通勤歌单》</div>
+        <h1>晴天</h1>
+        <div class="artist">周杰伦</div>
+        <div class="rule"></div>
+      </div>
+
+      <div class="shead">
+        <h2>相似歌曲</h2>
+        <span class="from-src">按曲风、编曲与配器匹配 · 24 首</span>
+      </div>
+
+      <div class="slist">
+        <div class="srow">
+          <span class="cov" style="--c1:#8FA598;--c2:#4B5A51">稻</span>
+          <span><span class="t">稻香</span><span class="a">周杰伦 · 魔杰座</span></span>
+          <span class="sim hi">96% 相似</span>
+          <span class="dur">03:43</span>
+        </div>
+        <div class="srow">
+          <span class="cov" style="--c1:#B79A94;--c2:#6A504B">起</span>
+          <span><span class="t">起风了</span><span class="a">买辣椒也用券</span></span>
+          <span class="sim hi">91% 相似</span>
+          <span class="dur">05:11</span>
+        </div>
+        <div class="srow">
+          <span class="cov" style="--c1:#94A9A0;--c2:#4E5E56">搁</span>
+          <span><span class="t">搁浅</span><span class="a">周杰伦 · 七里香</span></span>
+          <span class="sim hi">89% 相似</span>
+          <span class="dur">03:58</span>
+        </div>
+        <div class="srow">
+          <span class="cov" style="--c1:#8D9BB0;--c2:#4A5668">夜</span>
+          <span><span class="t">夜曲</span><span class="a">周杰伦 · 十一月的萧邦</span></span>
+          <span class="sim">84% 相似</span>
+          <span class="dur">03:48</span>
+        </div>
+        <div class="srow">
+          <span class="cov" style="--c1:#B0A48C;--c2:#615846">一</span>
+          <span><span class="t">一路向北</span><span class="a">周杰伦 · 头文字D 原声带</span></span>
+          <span class="sim">81% 相似</span>
+          <span class="dur">04:04</span>
+        </div>
+        <div class="srow">
+          <span class="cov" style="--c1:#A79CB8;--c2:#5C5468">兰</span>
+          <span><span class="t">兰亭序</span><span class="a">周杰伦 · 魔杰座</span></span>
+          <span class="sim">77% 相似</span>
+          <span class="dur">04:13</span>
+        </div>
+        <div class="srow">
+          <span class="cov" style="--c1:#8E9AAD;--c2:#4A545F">不</span>
+          <span><span class="t">不能说的秘密</span><span class="a">周杰伦 · 原声带</span></span>
+          <span class="sim">74% 相似</span>
+          <span class="dur">04:56</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="right">
+      <div class="cover-w">
+        <div class="cover">
+          <div>
+            <div class="kb">晴天</div>
+            <div class="kb2">叶惠美</div>
+          </div>
+          <div class="sub">周杰伦 · 2003 · 阿尔发音乐</div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="playbar">
+  <button class="pb-close" title="收起"><svg class="ic"><use href="icons.svg#i-chevron-down"/></svg></button>
+  <button class="pb-block pb-aux" title="收藏"><svg class="ic"><use href="icons.svg#i-heart"/></svg></button>
+  <div class="pb-block pb-progress">
+    <div class="track"><i style="width:32%"></i></div>
+    <div class="t"><span>1:25</span><span class="right">4:29</span></div>
+  </div>
+  <div class="pb-block pb-ctls onwhite">
+    <button class="ctl" title="随机播放"><svg class="ic"><use href="icons.svg#i-shuffle"/></svg></button>
+    <button class="ctl" title="上一首"><svg class="ic"><use href="icons.svg#i-prev"/></svg></button>
+    <button class="play" title="暂停"><svg class="ic"><use href="icons.svg#i-pause"/></svg></button>
+    <button class="ctl" title="下一首"><svg class="ic"><use href="icons.svg#i-next"/></svg></button>
+    <button class="ctl is-on" title="列表循环"><svg class="ic"><use href="icons.svg#i-repeat"/></svg></button>
+  </div>
+  <button class="pb-block pb-aux wide" title="队列"><svg class="ic"><use href="icons.svg#i-queue"/></svg></button>
+  <button class="pb-block pb-aux wide" title="音量"><svg class="ic"><use href="icons.svg#i-volume"/></svg></button>
+</div>
+</body>
+</html>

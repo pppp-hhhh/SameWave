@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="dsh-design" content="desktop">
+<title>合源 · 平台账号</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<style>
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.acct{
+  border-radius:var(--r-card);background:var(--surface);padding:22px 22px 24px;
+  display:flex;flex-direction:column;gap:16px;
+}
+.acct .top{display:flex;align-items:center;gap:9px}
+.acct .top .d{width:9px;height:9px;border-radius:3px;flex:none}
+.acct .top b{font-size:15px;font-weight:700;flex:1;letter-spacing:-.01em}
+.state{font-size:12px;color:var(--text-3);display:inline-flex;align-items:center;gap:5px}
+.state.ok{color:var(--positive)}
+.state.wait{color:#D9A441}
+.qr{
+  width:170px;height:170px;margin:2px auto;border-radius:var(--r-m);overflow:hidden;position:relative;
+}
+.qr svg{display:block;width:100%;height:100%}
+.qr .scan{
+  position:absolute;left:6%;right:6%;height:2px;border-radius:2px;
+  background:linear-gradient(90deg,transparent,#fff,transparent);
+  animation:scan 2.4s var(--ease) infinite;
+}
+@keyframes scan{0%{top:12%}50%{top:84%}100%{top:12%}}
+@media (prefers-reduced-motion:reduce){.qr .scan{animation:none;top:48%}}
+.hint{margin:0;text-align:center;font-size:13px;color:var(--text-2)}
+.note{margin:0;text-align:center;font-size:12px;line-height:1.55;color:var(--text-3)}
+.user{display:flex;align-items:center;gap:12px;padding:6px 0 2px}
+.user .av{
+  width:46px;height:46px;border-radius:50%;flex:none;
+  background:linear-gradient(150deg,#8E8E93,#48484A);font:600 15px/46px var(--font);text-align:center;color:#fff;
+}
+.user b{font-size:15px;font-weight:600;display:block}
+.user p{margin:2px 0 0;font-size:12px;color:var(--text-3)}
+.btnrow{display:flex;gap:8px}
+.btnrow .pill{flex:1;justify-content:center;height:38px}
+.compliance{
+  margin-top:18px;display:flex;align-items:center;gap:9px;padding:14px 16px;border-radius:var(--r-m);
+  background:var(--surface);font-size:13px;color:var(--text-2);line-height:1.5;
+}
+.compliance .ic{width:16px;height:16px;flex:none;color:var(--text-3)}
+</style>
+</head>
+<body>
+
+<nav class="rail">
+  <a class="logo" href="home.html" aria-label="合源">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+      <path d="M6 15V9"/><path d="M10 18V6"/><path d="M14 16V8"/><path d="M18 13.5v-3"/>
+    </svg>
+  </a>
+  <div class="items">
+    <a href="home.html" title="首页"><svg class="ic"><use href="icons.svg#i-house"/></svg></a>
+    <a href="#" title="发现"><svg class="ic"><use href="icons.svg#i-compass"/></svg></a>
+    <a href="playlist.html" title="我的歌单"><svg class="ic"><use href="icons.svg#i-library"/></svg></a>
+    <a href="search.html" title="搜索"><svg class="ic"><use href="icons.svg#i-search"/></svg></a>
+  </div>
+  <div class="gap"></div>
+  <a class="is-active" href="settings.html" title="设置"><svg class="ic"><use href="icons.svg#i-settings"/></svg></a>
+  <span class="avatar">林</span>
+</nav>
+
+<main class="main">
+  <div class="greet">
+    <div class="date">登录你自己的账号 · 三个平台的收听合在一起算</div>
+    <h1>平台账号</h1>
+  </div>
+
+  <div class="grid3">
+    <section class="acct">
+      <div class="top"><span class="d" style="background:var(--netease)"></span><b>网易云音乐</b><span class="state ok"><svg class="ic" style="width:12px;height:12px"><use href="icons.svg#i-check"/></svg>已登录</span></div>
+      <div class="user">
+        <span class="av">林</span>
+        <div><b>林鹏辉</b><p>VIP · Cookie 27 天后过期</p></div>
+      </div>
+      <div class="btnrow">
+        <button class="pill ghost">刷新登录态</button>
+        <button class="pill ghost">退出</button>
+      </div>
+      <p class="note">固定使用网页版 · 只用你自己的 Cookie<br>不接入官方 OpenAPI</p>
+    </section>
+
+    <section class="acct">
+      <div class="top"><span class="d" style="background:var(--kugou)"></span><b>酷狗音乐</b><span class="state wait">待扫码</span></div>
+      <div class="qr"><svg viewBox="0 0 192 192" aria-hidden="true"><rect width="192" height="192" fill="#fff"/><rect x="12" y="12" width="56" height="56" fill="#0A0A0B"/><rect x="20" y="20" width="40" height="40" fill="#fff"/><rect x="28" y="28" width="24" height="24" fill="#0A0A0B"/><rect x="124" y="12" width="56" height="56" fill="#0A0A0B"/><rect x="132" y="20" width="40" height="40" fill="#fff"/><rect x="140" y="28" width="24" height="24" fill="#0A0A0B"/><rect x="12" y="124" width="56" height="56" fill="#0A0A0B"/><rect x="20" y="132" width="40" height="40" fill="#fff"/><rect x="28" y="140" width="24" height="24" fill="#0A0A0B"/><rect x="68" y="12" width="8" height="8" fill="#0A0A0B"/><rect x="76" y="12" width="8" height="8" fill="#0A0A0B"/><rect x="84" y="12" width="8" height="8" fill="#0A0A0B"/><rect x="100" y="12" width="8" height="8" fill="#0A0A0B"/><rect x="108" y="12" width="8" height="8" fill="#0A0A0B"/><rect x="116" y="12" width="8" height="8" fill="#0A0A0B"/><rect x="92" y="20" width="8" height="8" fill="#0A0A0B"/><rect x="84" y="28" width="8" height="8" fill="#0A0A0B"/><rect x="100" y="28" width="8" height="8" fill="#0A0A0B"/><rect x="68" y="36" width="8" height="8" fill="#0A0A0B"/><rect x="76" y="36" width="8" height="8" fill="#0A0A0B"/><rect x="108" y="36" width="8" height="8" fill="#0A0A0B"/><rect x="116" y="36" width="8" height="8" fill="#0A0A0B"/><rect x="92" y="44" width="8" height="8" fill="#0A0A0B"/><rect x="68" y="52" width="8" height="8" fill="#0A0A0B"/><rect x="76" y="52" width="8" height="8" fill="#0A0A0B"/><rect x="84" y="52" width="8" height="8" fill="#0A0A0B"/><rect x="100" y="52" width="8" height="8" fill="#0A0A0B"/><rect x="108" y="52" width="8" height="8" fill="#0A0A0B"/><rect x="116" y="52" width="8" height="8" fill="#0A0A0B"/><rect x="92" y="60" width="8" height="8" fill="#0A0A0B"/><rect x="20" y="68" width="8" height="8" fill="#0A0A0B"/><rect x="44" y="68" width="8" height="8" fill="#0A0A0B"/><rect x="60" y="68" width="8" height="8" fill="#0A0A0B"/><rect x="84" y="68" width="8" height="8" fill="#0A0A0B"/><rect x="100" y="68" width="8" height="8" fill="#0A0A0B"/><rect x="124" y="68" width="8" height="8" fill="#0A0A0B"/><rect x="140" y="68" width="8" height="8" fill="#0A0A0B"/><rect x="164" y="68" width="8" height="8" fill="#0A0A0B"/><rect x="28" y="76" width="8" height="8" fill="#0A0A0B"/><rect x="36" y="76" width="8" height="8" fill="#0A0A0B"/><rect x="68" y="76" width="8" height="8" fill="#0A0A0B"/><rect x="76" y="76" width="8" height="8" fill="#0A0A0B"/><rect x="108" y="76" width="8" height="8" fill="#0A0A0B"/><rect x="116" y="76" width="8" height="8" fill="#0A0A0B"/><rect x="148" y="76" width="8" height="8" fill="#0A0A0B"/><rect x="156" y="76" width="8" height="8" fill="#0A0A0B"/><rect x="12" y="84" width="8" height="8" fill="#0A0A0B"/><rect x="52" y="84" width="8" height="8" fill="#0A0A0B"/><rect x="92" y="84" width="8" height="8" fill="#0A0A0B"/><rect x="132" y="84" width="8" height="8" fill="#0A0A0B"/><rect x="172" y="84" width="8" height="8" fill="#0A0A0B"/><rect x="20" y="92" width="8" height="8" fill="#0A0A0B"/><rect x="28" y="92" width="8" height="8" fill="#0A0A0B"/><rect x="36" y="92" width="8" height="8" fill="#0A0A0B"/><rect x="44" y="92" width="8" height="8" fill="#0A0A0B"/><rect x="60" y="92" width="8" height="8" fill="#0A0A0B"/><rect x="68" y="92" width="8" height="8" fill="#0A0A0B"/><rect x="76" y="92" width="8" height="8" fill="#0A0A0B"/><rect x="84" y="92" width="8" height="8" fill="#0A0A0B"/><rect x="100" y="92" width="8" height="8" fill="#0A0A0B"/><rect x="108" y="92" width="8" height="8" fill="#0A0A0B"/><rect x="116" y="92" width="8" height="8" fill="#0A0A0B"/><rect x="124" y="92" width="8" height="8" fill="#0A0A0B"/><rect x="140" y="92" width="8" height="8" fill="#0A0A0B"/><rect x="148" y="92" width="8" height="8" fill="#0A0A0B"/><rect x="156" y="92" width="8" height="8" fill="#0A0A0B"/><rect x="164" y="92" width="8" height="8" fill="#0A0A0B"/><rect x="12" y="100" width="8" height="8" fill="#0A0A0B"/><rect x="52" y="100" width="8" height="8" fill="#0A0A0B"/><rect x="92" y="100" width="8" height="8" fill="#0A0A0B"/><rect x="132" y="100" width="8" height="8" fill="#0A0A0B"/><rect x="172" y="100" width="8" height="8" fill="#0A0A0B"/><rect x="20" y="108" width="8" height="8" fill="#0A0A0B"/><rect x="44" y="108" width="8" height="8" fill="#0A0A0B"/><rect x="60" y="108" width="8" height="8" fill="#0A0A0B"/><rect x="84" y="108" width="8" height="8" fill="#0A0A0B"/><rect x="100" y="108" width="8" height="8" fill="#0A0A0B"/><rect x="124" y="108" width="8" height="8" fill="#0A0A0B"/><rect x="140" y="108" width="8" height="8" fill="#0A0A0B"/><rect x="164" y="108" width="8" height="8" fill="#0A0A0B"/><rect x="28" y="116" width="8" height="8" fill="#0A0A0B"/><rect x="36" y="116" width="8" height="8" fill="#0A0A0B"/><rect x="68" y="116" width="8" height="8" fill="#0A0A0B"/><rect x="76" y="116" width="8" height="8" fill="#0A0A0B"/><rect x="108" y="116" width="8" height="8" fill="#0A0A0B"/><rect x="116" y="116" width="8" height="8" fill="#0A0A0B"/><rect x="148" y="116" width="8" height="8" fill="#0A0A0B"/><rect x="156" y="116" width="8" height="8" fill="#0A0A0B"/><rect x="92" y="124" width="8" height="8" fill="#0A0A0B"/><rect x="132" y="124" width="8" height="8" fill="#0A0A0B"/><rect x="172" y="124" width="8" height="8" fill="#0A0A0B"/><rect x="68" y="132" width="8" height="8" fill="#0A0A0B"/><rect x="76" y="132" width="8" height="8" fill="#0A0A0B"/><rect x="84" y="132" width="8" height="8" fill="#0A0A0B"/><rect x="100" y="132" width="8" height="8" fill="#0A0A0B"/><rect x="108" y="132" width="8" height="8" fill="#0A0A0B"/><rect x="116" y="132" width="8" height="8" fill="#0A0A0B"/><rect x="124" y="132" width="8" height="8" fill="#0A0A0B"/><rect x="140" y="132" width="8" height="8" fill="#0A0A0B"/><rect x="148" y="132" width="8" height="8" fill="#0A0A0B"/><rect x="156" y="132" width="8" height="8" fill="#0A0A0B"/><rect x="164" y="132" width="8" height="8" fill="#0A0A0B"/><rect x="92" y="140" width="8" height="8" fill="#0A0A0B"/><rect x="132" y="140" width="8" height="8" fill="#0A0A0B"/><rect x="172" y="140" width="8" height="8" fill="#0A0A0B"/><rect x="84" y="148" width="8" height="8" fill="#0A0A0B"/><rect x="100" y="148" width="8" height="8" fill="#0A0A0B"/><rect x="124" y="148" width="8" height="8" fill="#0A0A0B"/><rect x="140" y="148" width="8" height="8" fill="#0A0A0B"/><rect x="164" y="148" width="8" height="8" fill="#0A0A0B"/><rect x="68" y="156" width="8" height="8" fill="#0A0A0B"/><rect x="76" y="156" width="8" height="8" fill="#0A0A0B"/><rect x="108" y="156" width="8" height="8" fill="#0A0A0B"/><rect x="116" y="156" width="8" height="8" fill="#0A0A0B"/><rect x="148" y="156" width="8" height="8" fill="#0A0A0B"/><rect x="156" y="156" width="8" height="8" fill="#0A0A0B"/><rect x="92" y="164" width="8" height="8" fill="#0A0A0B"/><rect x="132" y="164" width="8" height="8" fill="#0A0A0B"/><rect x="172" y="164" width="8" height="8" fill="#0A0A0B"/><rect x="68" y="172" width="8" height="8" fill="#0A0A0B"/><rect x="76" y="172" width="8" height="8" fill="#0A0A0B"/><rect x="84" y="172" width="8" height="8" fill="#0A0A0B"/><rect x="100" y="172" width="8" height="8" fill="#0A0A0B"/><rect x="108" y="172" width="8" height="8" fill="#0A0A0B"/><rect x="116" y="172" width="8" height="8" fill="#0A0A0B"/><rect x="124" y="172" width="8" height="8" fill="#0A0A0B"/><rect x="140" y="172" width="8" height="8" fill="#0A0A0B"/><rect x="148" y="172" width="8" height="8" fill="#0A0A0B"/><rect x="156" y="172" width="8" height="8" fill="#0A0A0B"/><rect x="164" y="172" width="8" height="8" fill="#0A0A0B"/></svg><span class="scan"></span></div>
+      <p class="hint">打开酷狗音乐 App 扫码</p>
+      <p class="note">匿名即可听公开曲库<br>登录后同步收藏与更高音质</p>
+    </section>
+
+    <section class="acct">
+      <div class="top"><span class="d" style="background:var(--qq)"></span><b>QQ 音乐</b><span class="state">未登录</span></div>
+      <div class="qr"><svg viewBox="0 0 192 192" aria-hidden="true"><rect width="192" height="192" fill="#fff"/><rect x="12" y="12" width="56" height="56" fill="#0A0A0B"/><rect x="20" y="20" width="40" height="40" fill="#fff"/><rect x="28" y="28" width="24" height="24" fill="#0A0A0B"/><rect x="124" y="12" width="56" height="56" fill="#0A0A0B"/><rect x="132" y="20" width="40" height="40" fill="#fff"/><rect x="140" y="28" width="24" height="24" fill="#0A0A0B"/><rect x="12" y="124" width="56" height="56" fill="#0A0A0B"/><rect x="20" y="132" width="40" height="40" fill="#fff"/><rect x="28" y="140" width="24" height="24" fill="#0A0A0B"/><rect x="84" y="12" width="8" height="8" fill="#0A0A0B"/><rect x="100" y="12" width="8" height="8" fill="#0A0A0B"/><rect x="68" y="20" width="8" height="8" fill="#0A0A0B"/><rect x="76" y="20" width="8" height="8" fill="#0A0A0B"/><rect x="108" y="20" width="8" height="8" fill="#0A0A0B"/><rect x="116" y="20" width="8" height="8" fill="#0A0A0B"/><rect x="92" y="28" width="8" height="8" fill="#0A0A0B"/><rect x="68" y="36" width="8" height="8" fill="#0A0A0B"/><rect x="76" y="36" width="8" height="8" fill="#0A0A0B"/><rect x="84" y="36" width="8" height="8" fill="#0A0A0B"/><rect x="100" y="36" width="8" height="8" fill="#0A0A0B"/><rect x="108" y="36" width="8" height="8" fill="#0A0A0B"/><rect x="116" y="36" width="8" height="8" fill="#0A0A0B"/><rect x="92" y="44" width="8" height="8" fill="#0A0A0B"/><rect x="84" y="52" width="8" height="8" fill="#0A0A0B"/><rect x="100" y="52" width="8" height="8" fill="#0A0A0B"/><rect x="68" y="60" width="8" height="8" fill="#0A0A0B"/><rect x="76" y="60" width="8" height="8" fill="#0A0A0B"/><rect x="108" y="60" width="8" height="8" fill="#0A0A0B"/><rect x="116" y="60" width="8" height="8" fill="#0A0A0B"/><rect x="12" y="68" width="8" height="8" fill="#0A0A0B"/><rect x="52" y="68" width="8" height="8" fill="#0A0A0B"/><rect x="92" y="68" width="8" height="8" fill="#0A0A0B"/><rect x="132" y="68" width="8" height="8" fill="#0A0A0B"/><rect x="172" y="68" width="8" height="8" fill="#0A0A0B"/><rect x="20" y="76" width="8" height="8" fill="#0A0A0B"/><rect x="28" y="76" width="8" height="8" fill="#0A0A0B"/><rect x="36" y="76" width="8" height="8" fill="#0A0A0B"/><rect x="44" y="76" width="8" height="8" fill="#0A0A0B"/><rect x="60" y="76" width="8" height="8" fill="#0A0A0B"/><rect x="68" y="76" width="8" height="8" fill="#0A0A0B"/><rect x="76" y="76" width="8" height="8" fill="#0A0A0B"/><rect x="84" y="76" width="8" height="8" fill="#0A0A0B"/><rect x="100" y="76" width="8" height="8" fill="#0A0A0B"/><rect x="108" y="76" width="8" height="8" fill="#0A0A0B"/><rect x="116" y="76" width="8" height="8" fill="#0A0A0B"/><rect x="124" y="76" width="8" height="8" fill="#0A0A0B"/><rect x="140" y="76" width="8" height="8" fill="#0A0A0B"/><rect x="148" y="76" width="8" height="8" fill="#0A0A0B"/><rect x="156" y="76" width="8" height="8" fill="#0A0A0B"/><rect x="164" y="76" width="8" height="8" fill="#0A0A0B"/><rect x="12" y="84" width="8" height="8" fill="#0A0A0B"/><rect x="52" y="84" width="8" height="8" fill="#0A0A0B"/><rect x="92" y="84" width="8" height="8" fill="#0A0A0B"/><rect x="132" y="84" width="8" height="8" fill="#0A0A0B"/><rect x="172" y="84" width="8" height="8" fill="#0A0A0B"/><rect x="20" y="92" width="8" height="8" fill="#0A0A0B"/><rect x="44" y="92" width="8" height="8" fill="#0A0A0B"/><rect x="60" y="92" width="8" height="8" fill="#0A0A0B"/><rect x="84" y="92" width="8" height="8" fill="#0A0A0B"/><rect x="100" y="92" width="8" height="8" fill="#0A0A0B"/><rect x="124" y="92" width="8" height="8" fill="#0A0A0B"/><rect x="140" y="92" width="8" height="8" fill="#0A0A0B"/><rect x="164" y="92" width="8" height="8" fill="#0A0A0B"/><rect x="28" y="100" width="8" height="8" fill="#0A0A0B"/><rect x="36" y="100" width="8" height="8" fill="#0A0A0B"/><rect x="68" y="100" width="8" height="8" fill="#0A0A0B"/><rect x="76" y="100" width="8" height="8" fill="#0A0A0B"/><rect x="108" y="100" width="8" height="8" fill="#0A0A0B"/><rect x="116" y="100" width="8" height="8" fill="#0A0A0B"/><rect x="148" y="100" width="8" height="8" fill="#0A0A0B"/><rect x="156" y="100" width="8" height="8" fill="#0A0A0B"/><rect x="12" y="108" width="8" height="8" fill="#0A0A0B"/><rect x="52" y="108" width="8" height="8" fill="#0A0A0B"/><rect x="92" y="108" width="8" height="8" fill="#0A0A0B"/><rect x="132" y="108" width="8" height="8" fill="#0A0A0B"/><rect x="172" y="108" width="8" height="8" fill="#0A0A0B"/><rect x="20" y="116" width="8" height="8" fill="#0A0A0B"/><rect x="28" y="116" width="8" height="8" fill="#0A0A0B"/><rect x="36" y="116" width="8" height="8" fill="#0A0A0B"/><rect x="44" y="116" width="8" height="8" fill="#0A0A0B"/><rect x="60" y="116" width="8" height="8" fill="#0A0A0B"/><rect x="68" y="116" width="8" height="8" fill="#0A0A0B"/><rect x="76" y="116" width="8" height="8" fill="#0A0A0B"/><rect x="84" y="116" width="8" height="8" fill="#0A0A0B"/><rect x="100" y="116" width="8" height="8" fill="#0A0A0B"/><rect x="108" y="116" width="8" height="8" fill="#0A0A0B"/><rect x="116" y="116" width="8" height="8" fill="#0A0A0B"/><rect x="124" y="116" width="8" height="8" fill="#0A0A0B"/><rect x="140" y="116" width="8" height="8" fill="#0A0A0B"/><rect x="148" y="116" width="8" height="8" fill="#0A0A0B"/><rect x="156" y="116" width="8" height="8" fill="#0A0A0B"/><rect x="164" y="116" width="8" height="8" fill="#0A0A0B"/><rect x="92" y="124" width="8" height="8" fill="#0A0A0B"/><rect x="132" y="124" width="8" height="8" fill="#0A0A0B"/><rect x="172" y="124" width="8" height="8" fill="#0A0A0B"/><rect x="84" y="132" width="8" height="8" fill="#0A0A0B"/><rect x="100" y="132" width="8" height="8" fill="#0A0A0B"/><rect x="124" y="132" width="8" height="8" fill="#0A0A0B"/><rect x="140" y="132" width="8" height="8" fill="#0A0A0B"/><rect x="164" y="132" width="8" height="8" fill="#0A0A0B"/><rect x="68" y="140" width="8" height="8" fill="#0A0A0B"/><rect x="76" y="140" width="8" height="8" fill="#0A0A0B"/><rect x="108" y="140" width="8" height="8" fill="#0A0A0B"/><rect x="116" y="140" width="8" height="8" fill="#0A0A0B"/><rect x="148" y="140" width="8" height="8" fill="#0A0A0B"/><rect x="156" y="140" width="8" height="8" fill="#0A0A0B"/><rect x="92" y="148" width="8" height="8" fill="#0A0A0B"/><rect x="132" y="148" width="8" height="8" fill="#0A0A0B"/><rect x="172" y="148" width="8" height="8" fill="#0A0A0B"/><rect x="68" y="156" width="8" height="8" fill="#0A0A0B"/><rect x="76" y="156" width="8" height="8" fill="#0A0A0B"/><rect x="84" y="156" width="8" height="8" fill="#0A0A0B"/><rect x="100" y="156" width="8" height="8" fill="#0A0A0B"/><rect x="108" y="156" width="8" height="8" fill="#0A0A0B"/><rect x="116" y="156" width="8" height="8" fill="#0A0A0B"/><rect x="124" y="156" width="8" height="8" fill="#0A0A0B"/><rect x="140" y="156" width="8" height="8" fill="#0A0A0B"/><rect x="148" y="156" width="8" height="8" fill="#0A0A0B"/><rect x="156" y="156" width="8" height="8" fill="#0A0A0B"/><rect x="164" y="156" width="8" height="8" fill="#0A0A0B"/><rect x="92" y="164" width="8" height="8" fill="#0A0A0B"/><rect x="132" y="164" width="8" height="8" fill="#0A0A0B"/><rect x="172" y="164" width="8" height="8" fill="#0A0A0B"/><rect x="84" y="172" width="8" height="8" fill="#0A0A0B"/><rect x="100" y="172" width="8" height="8" fill="#0A0A0B"/><rect x="124" y="172" width="8" height="8" fill="#0A0A0B"/><rect x="140" y="172" width="8" height="8" fill="#0A0A0B"/><rect x="164" y="172" width="8" height="8" fill="#0A0A0B"/></svg></div>
+      <p class="hint">打开 QQ 音乐 App 扫码</p>
+      <p class="note">社区 Web · 你自己的 Cookie<br>付费曲需要你自己的会员</p>
+    </section>
+  </div>
+
+  <p class="compliance"><svg class="ic"><use href="icons.svg#i-info"/></svg>凭据只存本地文件（权限 0600）· 不上传 · 不写日志 · 不做账号池；空播放 URL 一律报「需登录 / 无版权」，不绕过付费。</p>
+</main>
+
+<div class="playbar">
+  <div class="pb-block pb-now">
+    <span class="pb-cover">晴</span>
+    <div class="pb-meta">
+      <div class="pb-title">晴天</div>
+      <div class="pb-sub">周杰伦 · 叶惠美</div>
+    </div>
+    <button class="pb-heart" title="收藏"><svg class="ic"><use href="icons.svg#i-heart"/></svg></button>
+  </div>
+  <div class="pb-block pb-progress">
+    <div class="track"><i style="width:32%"></i></div>
+    <div class="t"><span>1:25</span><span class="right">4:29</span></div>
+  </div>
+  <div class="pb-block pb-ctls">
+    <button class="ctl" title="随机播放"><svg class="ic"><use href="icons.svg#i-shuffle"/></svg></button>
+    <button class="ctl" title="上一首"><svg class="ic"><use href="icons.svg#i-prev"/></svg></button>
+    <button class="play" title="暂停"><svg class="ic"><use href="icons.svg#i-pause"/></svg></button>
+    <button class="ctl" title="下一首"><svg class="ic"><use href="icons.svg#i-next"/></svg></button>
+    <button class="ctl is-on" title="列表循环"><svg class="ic"><use href="icons.svg#i-repeat"/></svg></button>
+  </div>
+  <button class="pb-block pb-aux" title="队列"><svg class="ic"><use href="icons.svg#i-queue"/></svg></button>
+  <button class="pb-block pb-aux" title="音量"><svg class="ic"><use href="icons.svg#i-volume"/></svg></button>
+</div>
+</body>
+</html>
