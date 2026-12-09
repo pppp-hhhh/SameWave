@@ -265,14 +265,18 @@ QQ 的取流方式与其他两家差异最大：先用 `fileType` 前缀 + MID �
 | `Low128` | `M500` | MP3 128k |
 | `High320` | `M800` | MP3 320k |
 | `Flac` | `F000` | FLAC |
-| `Flac24Bit` | `F000` | FLAC（QQ 无独立 24bit 档） |
+| `Flac24Bit` | `RS01` | Hi-Res FLAC（QQ 无独立 24bit 档） |
 | `HiRes` | `RS01` | Hi-Res FLAC |
+| `ViperAtmos` / `ViperClear` / `ViperTape` / `Dsd` | 无 | QQ 不提供这些档位 |
 
 其他常见前缀：`C400` = AAC/M4A ~96k，`C600` = AAC/M4A ~192k，
 `A000` = APE，`AI00` = 臻品母带，`O800` = OGG 320k。
 
 **128k/320k 不是一律 AAC。** `M500`/`M800` 是 MP3，`C400` 才是 AAC。
 实际格式应按返回的 `purl` 或 `midurlinfo[].filename` 前缀判断。
+
+`file_type` / `build_filename` 对 QQ 不支持的档位返回 `None`，由
+`music-service` 的换源降级链尝试下一档，而不是伪装成 `RS01`。
 
 文件名规则：
 

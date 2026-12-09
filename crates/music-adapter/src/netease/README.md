@@ -45,6 +45,7 @@ netease/
     ├── dto.rs          网页响应结构（内部）
     ├── map.rs          DTO -> 统一领域模型（内部）
     ├── search.rs       POST /api/cloudsearch/pc（内部）
+    ├── suggest.rs      POST /api/search/suggest/web 搜索建议（内部）
     ├── load.rs         歌曲详情 / 播放地址（内部）
     ├── album.rs        /api/v1/album 专辑详情（内部）
     ├── artist.rs       /api/v1/artist + /api/artist/albums 歌手详情（内部）
@@ -243,7 +244,7 @@ music logout netease
 | `detail.rs` / `playlist.rs` / `user.rs` / `auth.rs` | ✅ 参数构造 |
 | `lyric.rs` / `recommend.rs` / `comment.rs` / `rank.rs` | ✅ 参数构造 |
 | `suggest.rs` / `radio.rs` | ✅ 参数构造 |
-| `web/` | ✅ status / search / song_detail / album_detail / artist_detail / mv_detail / mv_play_url / probe / play_url / lyric / comments / similar_songs / 歌单读写 + 网页二维码/手机号密码/短信/邮箱登录 |
+| `web/` | ✅ status / search / search_suggestions / song_detail / album_detail / artist_detail / mv_detail / mv_play_url / probe / play_url / lyric / comments / similar_songs / 歌单读写 + 网页二维码/手机号密码/短信/邮箱登录 |
 
 ## 凭据字段
 

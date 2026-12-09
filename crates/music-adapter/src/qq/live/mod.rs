@@ -402,6 +402,12 @@ impl Platform for QqLivePlatform {
 
     async fn play_url(&self, track: &Track, quality: Quality) -> Result<PlayUrl, PlatformError> {
         ensure_qq_track(track)?;
+        if load::file_type(quality).is_none() {
+            return Err(PlatformError::unavailable(
+                ID,
+                format!("QQ 音乐不支持音质档位 {quality}"),
+            ));
+        }
         let meta = detail::fetch(&self.client, &track.source_id).await?;
         let play = load::fetch(&self.client, &meta, quality).await?;
 

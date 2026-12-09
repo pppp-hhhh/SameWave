@@ -255,32 +255,32 @@ pub fn artists(value: &Value, keys: &[&str]) -> Vec<Artist> {
     };
 
     match raw {
-        Value::Array(items) => items
-            .iter()
-            .filter_map(author_name)
-            .map(|name| name.trim().to_string())
-            .filter(|name| !name.is_empty())
-            .map(Artist::new)
-            .collect(),
-        Value::Object(_) => author_name(raw)
-            .map(|name| vec![Artist::new(name.trim())])
-            .unwrap_or_default(),
+        Value::Array(items) => items.iter().filter_map(author_from_value).collect(),
+        Value::Object(_) => author_from_value(raw).into_iter().collect(),
         Value::String(names) => split_names(names),
         _ => Vec::new(),
     }
 }
 
 /// 作者对象既可能是 `{author_name: ...}`，也可能把字段包在 `base` 里。
-fn author_name(value: &Value) -> Option<String> {
-    let direct = serde_json::from_value::<AuthorDto>(value.clone())
-        .ok()
-        .and_then(|author| author.name);
-    direct.or_else(|| {
-        value
-            .get("base")
-            .and_then(|base| serde_json::from_value::<AuthorDto>(base.clone()).ok())
-            .and_then(|author| author.name)
-    })
+fn author_from_value(value: &Value) -> Option<Artist> {
+    let parse = |value: &Value| {
+        let author = serde_json::from_value::<AuthorDto>(value.clone()).ok()?;
+        let name = author.name?.trim().to_string();
+        (!name.is_empty()).then(|| Artist::with_id(name, author_id(&author.id)))
+    };
+    parse(value).or_else(|| value.get("base").and_then(parse))
+}
+
+fn author_id(value: &Option<Value>) -> Option<String> {
+    match value {
+        Some(Value::String(text)) => {
+            let text = text.trim();
+            (!text.is_empty()).then(|| text.to_string())
+        }
+        Some(Value::Number(number)) => Some(number.to_string()),
+        _ => None,
+    }
 }
 
 /// 按大小写不敏感键名取直接子对象。
@@ -398,6 +398,8 @@ pub fn song_track(value: &Value) -> Option<music_core::Track> {
                     .get("albuminfo")
                     .and_then(|album| text(album, &["name", "album_name"]))
             }),
+        album_id: text(value, &["album_id", "AlbumID", "albumid"])
+            .or_else(|| album_info.and_then(|album| text(album, &["album_id", "AlbumID", "id"]))),
         duration_secs: duration_secs(
             value,
             &[

@@ -24,6 +24,7 @@ pub fn track_from_song(record: SongRecord) -> Track {
     let duration_secs = duration_secs_from(record.duration, record.timelen, record.time_length);
     let album =
         clean(record.album_name).or_else(|| object_text(record.albuminfo.as_ref(), &["name"]));
+    let album_id = value_text(&record.album_id);
     let cover_url = cover_url(
         record.sizable_cover.as_deref(),
         record.album_img.as_deref().or(record.cover.as_deref()),
@@ -36,6 +37,7 @@ pub fn track_from_song(record: SongRecord) -> Track {
         title,
         artists,
         album,
+        album_id,
         duration_secs,
         cover_url,
         credits: Default::default(),
@@ -371,8 +373,11 @@ fn artists_from(
     let names = |items: Vec<AuthorDto>| {
         items
             .into_iter()
-            .filter_map(|artist| clean(artist.name))
-            .map(Artist::new)
+            .filter_map(|artist| {
+                let name = clean(artist.name)?;
+                let artist_id = value_text(&artist.id);
+                Some(Artist::with_id(name, artist_id))
+            })
             .collect::<Vec<_>>()
     };
 

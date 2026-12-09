@@ -241,7 +241,7 @@ struct Candidate {
 
 fn url_candidates(data: &Value) -> Vec<Candidate> {
     let mut out = Vec::new();
-    collect_url_candidates(data, &mut out);
+    collect_url_candidates(data, None, &mut out);
     if out.is_empty() {
         if let Some(url) = extract::text(
             data,
@@ -257,11 +257,11 @@ fn url_candidates(data: &Value) -> Vec<Candidate> {
     out
 }
 
-fn collect_url_candidates(value: &Value, out: &mut Vec<Candidate>) {
+fn collect_url_candidates(value: &Value, key_hint: Option<&str>, out: &mut Vec<Candidate>) {
     match value {
         Value::Array(items) => {
             for item in items {
-                collect_url_candidates(item, out);
+                collect_url_candidates(item, key_hint, out);
             }
         }
         Value::Object(map) => {
@@ -279,19 +279,40 @@ fn collect_url_candidates(value: &Value, out: &mut Vec<Candidate>) {
             .flat_map(url_values)
             .collect::<Vec<_>>();
             if !urls.is_empty() {
-                let br = video_br(value).unwrap_or(720);
+                let br = video_br(value)
+                    .or_else(|| key_hint.and_then(br_from_key))
+                    .unwrap_or(720);
                 let size = u64_field(value, &["filesize", "file_size", "size"]);
                 for url in urls {
                     out.push(Candidate { url, br, size });
                 }
             }
-            for child in map.values() {
+            for (key, child) in map {
                 if child.is_array() || child.is_object() {
-                    collect_url_candidates(child, out);
+                    collect_url_candidates(child, Some(key), out);
                 }
             }
         }
         _ => {}
+    }
+}
+
+fn br_from_key(key: &str) -> Option<u32> {
+    let key = key.to_ascii_lowercase();
+    if key.contains("sqhd") || key.contains("uhd") {
+        Some(2160)
+    } else if key.contains("fhd") {
+        Some(1080)
+    } else if key.contains("hd") {
+        Some(720)
+    } else if key.contains("qhd") || key.contains("sd") {
+        Some(480)
+    } else if key.contains("ld") {
+        Some(240)
+    } else {
+        key.parse::<u32>()
+            .ok()
+            .filter(|br| (240..=2160).contains(br))
     }
 }
 

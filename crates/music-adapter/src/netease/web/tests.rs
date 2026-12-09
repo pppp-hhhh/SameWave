@@ -68,6 +68,37 @@ async fn anonymous_search_returns_web_results() {
 }
 
 #[tokio::test]
+async fn anonymous_suggestions_flatten_grouped_web_result() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/api/search/suggest/web"))
+        .and(header("referer", "https://music.163.com/"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "code": 200,
+            "result": {
+                "order": ["songs", "artists", "albums", "playlists"],
+                "songs": [{
+                    "name": "晴天",
+                    "artists": [{"name": "周杰伦"}]
+                }],
+                "artists": [{"name": "晴天"}],
+                "albums": [{"name": "叶惠美"}],
+                "playlists": [{"name": "周杰伦精选"}]
+            }
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let platform = NeteaseWebPlatform::new(config(&server, None)).unwrap();
+    let suggestions = platform.search_suggestions("晴天", 6).await.unwrap();
+    assert_eq!(
+        suggestions,
+        vec!["晴天 周杰伦", "晴天", "叶惠美", "周杰伦精选"]
+    );
+}
+
+#[tokio::test]
 async fn search_retries_after_rate_limit() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
@@ -637,6 +668,7 @@ fn track(id: &str) -> music_core::Track {
         title: "测试".into(),
         artists: Vec::new(),
         album: None,
+        album_id: None,
         duration_secs: 200,
         cover_url: None,
         credits: Default::default(),

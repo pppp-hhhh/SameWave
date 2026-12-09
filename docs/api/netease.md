@@ -88,6 +88,11 @@ impl NeteaseWebPlatform {
         limit: usize,
         offset: usize,
     ) -> Result<Vec<Playlist>, PlatformError>;
+    pub async fn search_suggestions(
+        &self,
+        keyword: &str,
+        limit: usize,
+    ) -> Result<Vec<String>, PlatformError>;
     pub async fn toplist(&self) -> Result<Vec<Playlist>, PlatformError>;
     pub async fn create_playlist(&self, name: &str, private: bool) -> Result<Playlist, PlatformError>;
     pub async fn rename_playlist(&self, playlist_id: &str, name: &str) -> Result<(), PlatformError>;
@@ -152,9 +157,9 @@ impl NeteaseWebPlatform {
 `status()` 确认 `LoggedIn` 后再调用 `save_session()`，失败的导入不会覆盖
 已有会话。`clear_session()` 只删除本地文件。
 
-`capabilities()` 返回全部可选能力为 `true`：歌单搜索/我的歌单/广场/榜单/写操作、
-专辑详情、歌手详情、MV 详情、每日推荐、喜欢列表与红心写操作。TUI 据此显示完整
-歌单与账号曲目入口。
+`capabilities()` 打开歌单搜索/我的歌单/广场/榜单/写操作、专辑详情、歌手详情、
+MV 详情、每日推荐、喜欢列表与红心写操作；听歌历史、云盘与关注歌手保持关闭，
+桌面端会显示能力边界而不是发假请求。
 
 | 方法 | 网页接口 | 说明 |
 |---|---|---|
@@ -165,6 +170,7 @@ impl NeteaseWebPlatform {
 | `set_track_liked` | `POST /api/song/like` | 表单 `trackId`、`userid`、`like=true/false`、`csrf_token`；幂等 |
 | `daily_recommendations` | `GET /api/v1/discovery/recommend/songs` | 取 `data.dailySongs`；账号级能力，未登录不请求上游 |
 | `search` | `POST /api/cloudsearch/pc` | 六类搜索；数字 id |
+| `search_suggestions` | `POST /api/search/suggest/web` | 匿名可用；表单 `s`；按歌曲/歌手/专辑/歌单展开为字符串并截断 |
 | `song_detail` | `GET /api/v3/song/detail` | 按数字 id 补全标题、歌手、专辑、封面与时长 |
 | `album_detail` | `GET /api/v1/album/<专辑 id>` | 返回专辑元数据、简介、发行信息与按顺序排列的曲目 |
 | `artist_detail` | `GET /api/v1/artist/<歌手 id>` + `GET /api/artist/albums/<歌手 id>` | 返回歌手资料、最多 50 首热门歌曲与热门专辑 |

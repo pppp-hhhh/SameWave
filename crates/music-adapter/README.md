@@ -75,7 +75,10 @@ pub fn category_matrix_of(
 | 搜索分类参数 | `type=1/10/100…` | `type=song/album…` | `t=0/2/1/3/12/7` |
 | 搜索端点 | `/api/cloudsearch/pc` | `/v2/search/song` 等 | `SearchAdaptor/do_search_v2` |
 | 取流端点 | `/api/song/enhance/player/url` | `/v5/url` + `x-router` | `musicu.fcg` + vkey |
-| 音质参数 | `level=standard/exhigh/lossless` | `quality=128/320/flac` | `fileType=M500/M800/F000` |
+| 音质参数 | `level=standard/exhigh/lossless` | `quality=128/320/flac` | `fileType=M500/M800/F000/RS01` |
+
+QQ 没有独立的 24bit 档，`Flac24Bit` 与 `HiRes` 共用 `RS01`；蝰蛇与 DSD
+在 QQ 没有对应资源，参数构造返回 `None`，由换源层自动降级。
 
 按功能拆（`search.rs` 放三个平台的分支）会导致每个函数里三个 `match` 分支。
 

@@ -411,6 +411,9 @@ impl Platform for KugouLivePlatform {
             daily_recommendations: true,
             liked_songs: false,
             liked_write: false,
+            listening_history: true,
+            cloud_tracks: true,
+            followed_artists: true,
         }
     }
 
@@ -667,6 +670,21 @@ impl Platform for KugouLivePlatform {
     async fn personal_fm(&self, limit: usize) -> Result<Vec<Track>, PlatformError> {
         self.require_gateway("私人 FM")?;
         recommend::personal_fm(&self.client, &self.config, limit).await
+    }
+
+    async fn listening_history(&self, limit: usize) -> Result<Vec<Track>, PlatformError> {
+        KugouLivePlatform::listening_history(self, limit).await
+    }
+
+    async fn cloud_tracks(&self, limit: usize) -> Result<Vec<Track>, PlatformError> {
+        KugouLivePlatform::cloud_tracks(self, limit).await
+    }
+
+    async fn followed_artists(
+        &self,
+        page: usize,
+    ) -> Result<(Vec<music_core::ArtistItem>, bool), PlatformError> {
+        KugouLivePlatform::followed_artists(self, page).await
     }
 
     async fn recommended_playlists(

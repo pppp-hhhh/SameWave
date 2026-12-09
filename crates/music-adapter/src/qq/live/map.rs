@@ -13,6 +13,12 @@ use music_core::{
 };
 
 pub fn track_from_song(song: &SearchSong) -> Track {
+    let album_id = song
+        .album
+        .as_ref()
+        .map(|album| album.mid.trim())
+        .filter(|mid| !mid.is_empty())
+        .map(str::to_string);
     Track {
         source: ID,
         source_id: song.mid.clone(),
@@ -23,6 +29,7 @@ pub fn track_from_song(song: &SearchSong) -> Track {
             .as_ref()
             .map(|album| clean_text(album.display_name()))
             .filter(|name| !name.is_empty()),
+        album_id,
         duration_secs: song.interval.unwrap_or(0),
         cover_url: song
             .album
@@ -391,10 +398,16 @@ fn song_title(song: &SearchSong) -> String {
 pub(super) fn song_artists(singers: &[QqSinger]) -> Vec<Artist> {
     let artists: Vec<Artist> = singers
         .iter()
-        .map(QqSinger::display_name)
-        .map(clean_text)
-        .filter(|name| !name.is_empty())
-        .map(Artist::new)
+        .filter_map(|singer| {
+            let name = clean_text(singer.display_name());
+            if name.is_empty() {
+                return None;
+            }
+            let artist_id = Some(singer.mid.trim())
+                .filter(|mid| !mid.is_empty())
+                .map(str::to_string);
+            Some(Artist::with_id(name, artist_id))
+        })
         .collect();
 
     if artists.is_empty() {

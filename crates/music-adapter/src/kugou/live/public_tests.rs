@@ -33,6 +33,7 @@ fn track(hash: &str, duration_secs: u32) -> Track {
         title: "晴天".into(),
         artists: vec![Artist::new("周杰伦")],
         album: Some("叶惠美".into()),
+        album_id: None,
         duration_secs,
         cover_url: None,
         credits: Default::default(),

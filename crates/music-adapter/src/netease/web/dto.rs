@@ -32,12 +32,16 @@ impl fmt::Display for WebId {
 #[serde(rename_all = "camelCase")]
 pub struct WebArtist {
     #[serde(default)]
+    pub id: Option<WebId>,
+    #[serde(default)]
     pub name: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WebAlbum {
+    #[serde(default)]
+    pub id: Option<WebId>,
     #[serde(default)]
     pub name: Option<String>,
     #[serde(default)]

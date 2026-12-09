@@ -169,6 +169,7 @@ pub async fn add_tracks(
             title: String::new(),
             artists: Vec::new(),
             album: None,
+            album_id: None,
             duration_secs: 0,
             cover_url: None,
             credits: Default::default(),

@@ -5,7 +5,8 @@
 //! 2. 按音质拼 `filename`，请求 `vkey.GetVkeyServer/CgiGetVkey`；
 //! 3. `purl` 为空 = 无权限 / 未登录 / 无版权，不能当成功；
 //! 4. 完整 URL = `sip[0] + purl`，播放时带 Referer / UA；
-//! 5. 320k 可能静默降级成 128k，按返回文件名前缀如实反映。
+//! 5. 320k 可能静默降级成 128k，按返回文件名前缀如实反映；
+//! 6. QQ 不支持的档位返回 `Unavailable`，由换源层自动降级。
 
 use super::client::{comm, QqClient, REFERER};
 use super::detail::QqTrackMeta;
@@ -18,22 +19,21 @@ use serde_json::{json, Value};
 pub const MODULE: &str = "vkey.GetVkeyServer";
 pub const METHOD: &str = "CgiGetVkey";
 
-pub fn file_type(quality: Quality) -> &'static str {
+pub fn file_type(quality: Quality) -> Option<&'static str> {
     match quality {
-        Quality::Low128 => "M500",
-        Quality::High320 => "M800",
-        Quality::Flac => "F000",
-        Quality::Flac24Bit => "F000",
-        Quality::HiRes => "RS01",
-        Quality::ViperAtmos | Quality::ViperClear | Quality::ViperTape | Quality::Dsd => "RS01",
+        Quality::Low128 => Some("M500"),
+        Quality::High320 => Some("M800"),
+        Quality::Flac => Some("F000"),
+        Quality::Flac24Bit | Quality::HiRes => Some("RS01"),
+        Quality::ViperAtmos | Quality::ViperClear | Quality::ViperTape | Quality::Dsd => None,
     }
 }
 
-pub fn extension(quality: Quality) -> &'static str {
+pub fn extension(quality: Quality) -> Option<&'static str> {
     match quality {
-        Quality::Low128 | Quality::High320 => ".mp3",
-        Quality::Flac | Quality::Flac24Bit | Quality::HiRes => ".flac",
-        Quality::ViperAtmos | Quality::ViperClear | Quality::ViperTape | Quality::Dsd => ".flac",
+        Quality::Low128 | Quality::High320 => Some(".mp3"),
+        Quality::Flac | Quality::Flac24Bit | Quality::HiRes => Some(".flac"),
+        Quality::ViperAtmos | Quality::ViperClear | Quality::ViperTape | Quality::Dsd => None,
     }
 }
 
@@ -41,22 +41,29 @@ pub fn extension(quality: Quality) -> &'static str {
 ///
 /// - 有 `media_mid`：`{prefix}{media_mid}{ext}`；
 /// - 无 `media_mid`：`{prefix}{songmid}{songmid}{ext}`。
-pub fn build_filename(songmid: &str, media_mid: &str, quality: Quality) -> String {
-    let prefix = file_type(quality);
-    let ext = extension(quality);
+pub fn build_filename(songmid: &str, media_mid: &str, quality: Quality) -> Option<String> {
+    let prefix = file_type(quality)?;
+    let ext = extension(quality)?;
     let media_mid = media_mid.trim();
 
-    if media_mid.is_empty() {
+    Some(if media_mid.is_empty() {
         format!("{prefix}{songmid}{songmid}{ext}")
     } else {
         format!("{prefix}{media_mid}{ext}")
-    }
+    })
 }
 
-pub fn envelope(client: &QqClient, meta: &QqTrackMeta, quality: Quality) -> Value {
+pub fn envelope(
+    client: &QqClient,
+    meta: &QqTrackMeta,
+    quality: Quality,
+) -> Result<Value, PlatformError> {
     let auth = &client.config().auth;
     let uin = auth.uin_or_zero();
-    let filename = build_filename(&meta.track.source_id, &meta.media_mid, quality);
+    let filename =
+        build_filename(&meta.track.source_id, &meta.media_mid, quality).ok_or_else(|| {
+            PlatformError::unavailable(ID, format!("QQ 音乐不支持音质档位 {quality}"))
+        })?;
 
     let mut param = json!({
         "filename": [filename],
@@ -72,7 +79,7 @@ pub fn envelope(client: &QqClient, meta: &QqTrackMeta, quality: Quality) -> Valu
         param["authst"] = Value::String(authst.to_string());
     }
 
-    json!({
+    Ok(json!({
         "req_0": {
             "module": MODULE,
             "method": METHOD,
@@ -80,7 +87,7 @@ pub fn envelope(client: &QqClient, meta: &QqTrackMeta, quality: Quality) -> Valu
         },
         "loginUin": uin,
         "comm": comm(auth)
-    })
+    }))
 }
 
 pub async fn fetch(
@@ -88,7 +95,7 @@ pub async fn fetch(
     meta: &QqTrackMeta,
     quality: Quality,
 ) -> Result<PlayUrl, PlatformError> {
-    let body = envelope(client, meta, quality);
+    let body = envelope(client, meta, quality)?;
     let value = client.post(&body).await?;
     let block = client.pick_block(&value, &["req_0", "req"])?;
     parse(

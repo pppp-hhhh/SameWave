@@ -274,10 +274,10 @@ pub fn build_params(q: &SearchQuery) -> Vec<(String, String)>;
 pub const ENDPOINT: &str = "/cgi-bin/musicu.fcg";
 pub const MODULE: &str = "vkey.GetVkeyServer";
 pub const METHOD: &str = "CgiGetVkey";
-pub fn file_type(q: Quality) -> &'static str;
-pub fn build_filename(songmid: &str, q: Quality) -> String;
-pub fn build_filename_with_media(songmid: &str, media_mid: &str, q: Quality) -> String;
-pub fn build_params(track: &Track, q: Quality) -> Vec<(String, String)>;
+pub fn file_type(q: Quality) -> Option<&'static str>;
+pub fn build_filename(songmid: &str, q: Quality) -> Option<String>;
+pub fn build_filename_with_media(songmid: &str, media_mid: &str, q: Quality) -> Option<String>;
+pub fn build_params(track: &Track, q: Quality) -> Option<Vec<(String, String)>>;
 ```
 
 `CATEGORIES` 使用新族 `search_type=0/1/2/3/4/7`，用于能力展示与参数构造。
@@ -286,6 +286,8 @@ pub fn build_params(track: &Track, q: Quality) -> Vec<(String, String)>;
 section 归类，不再把分类码混发进请求。歌词检索是唯一例外：走
 `SearchCgiService + search_type=7`，结果映射为 `LyricHit`。
 
-`file_type` 映射：`Low128→M500`、`High320→M800`、`Flac/Flac24Bit→F000`、`HiRes→RS01`。
+`file_type` 映射：`Low128→M500`、`High320→M800`、`Flac→F000`、
+`Flac24Bit/HiRes→RS01`；QQ 没有独立的 24bit 档，也没有蝰蛇/DSD 资源，
+这些档位返回 `None`，由换源层降级。
 文件名有 `media_mid` 时为 `{fileType}{media_mid}{ext}`，否则为
 `{fileType}{songmid}{songmid}{ext}`。

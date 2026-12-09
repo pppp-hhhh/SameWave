@@ -22,6 +22,7 @@ mod playlist;
 mod recommend;
 mod search;
 mod similar;
+mod suggest;
 mod user;
 
 #[cfg(test)]
@@ -124,6 +125,14 @@ impl NeteaseWebPlatform {
 
     pub async fn daily_recommendations(&self, limit: usize) -> Result<Vec<Track>, PlatformError> {
         recommend::daily(&self.client, limit).await
+    }
+
+    pub async fn search_suggestions(
+        &self,
+        keyword: &str,
+        limit: usize,
+    ) -> Result<Vec<String>, PlatformError> {
+        suggest::suggestions(&self.client, keyword, limit).await
     }
 
     pub async fn album_detail(&self, album_id: &str) -> Result<AlbumDetail, PlatformError> {
@@ -393,6 +402,9 @@ impl Platform for NeteaseWebPlatform {
             daily_recommendations: true,
             liked_songs: true,
             liked_write: true,
+            listening_history: false,
+            cloud_tracks: false,
+            followed_artists: false,
         }
     }
 
@@ -566,6 +578,14 @@ impl Platform for NeteaseWebPlatform {
 
     async fn daily_recommendations(&self, limit: usize) -> Result<Vec<Track>, PlatformError> {
         NeteaseWebPlatform::daily_recommendations(self, limit).await
+    }
+
+    async fn search_suggestions(
+        &self,
+        keyword: &str,
+        limit: usize,
+    ) -> Result<Vec<String>, PlatformError> {
+        NeteaseWebPlatform::search_suggestions(self, keyword, limit).await
     }
 
     async fn create_playlist(

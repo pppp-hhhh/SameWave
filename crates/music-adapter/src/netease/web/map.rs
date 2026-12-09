@@ -23,6 +23,10 @@ pub fn track_from_song(song: WebSong) -> Track {
     } = song;
 
     let album = al.or(album);
+    let album_id = album
+        .as_ref()
+        .and_then(|value| value.id.as_ref())
+        .map(|id| id.as_string());
     Track {
         source: ID,
         source_id: id.as_string(),
@@ -32,6 +36,7 @@ pub fn track_from_song(song: WebSong) -> Track {
             .as_ref()
             .and_then(|value| value.name.clone())
             .filter(|name| !name.trim().is_empty()),
+        album_id,
         duration_secs: duration_secs(dt.or(duration)),
         cover_url: album
             .and_then(|value| value.pic_url)
@@ -317,10 +322,14 @@ fn names_from(primary: &[WebArtist], fallback: &[WebArtist]) -> Vec<Artist> {
 fn names(artists: &[WebArtist]) -> Vec<Artist> {
     artists
         .iter()
-        .filter_map(|artist| artist.name.as_deref())
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .map(Artist::new)
+        .filter_map(|artist| {
+            let name = artist.name.as_deref()?.trim();
+            if name.is_empty() {
+                return None;
+            }
+            let artist_id = artist.id.as_ref().map(|id| id.as_string());
+            Some(Artist::with_id(name, artist_id))
+        })
         .collect()
 }
 

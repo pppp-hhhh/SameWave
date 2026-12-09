@@ -48,6 +48,7 @@ fn track() -> Track {
         title: "晴天".into(),
         artists: vec![Artist::new("周杰伦")],
         album: Some("叶惠美".into()),
+        album_id: None,
         duration_secs: 269,
         cover_url: None,
         credits: Default::default(),
@@ -619,8 +620,38 @@ async fn detail_falls_back_to_double_songmid_when_media_mid_missing() {
     assert!(meta.media_mid.is_empty());
     assert_eq!(
         load::build_filename(SONGMID, "", Quality::Low128),
-        format!("M500{SONGMID}{SONGMID}.mp3")
+        Some(format!("M500{SONGMID}{SONGMID}.mp3"))
     );
+}
+
+#[test]
+fn quality_mapping_matches_qq_capabilities() {
+    assert_eq!(load::file_type(Quality::Low128), Some("M500"));
+    assert_eq!(load::file_type(Quality::High320), Some("M800"));
+    assert_eq!(load::file_type(Quality::Flac), Some("F000"));
+    assert_eq!(load::file_type(Quality::Flac24Bit), Some("RS01"));
+    assert_eq!(load::file_type(Quality::HiRes), Some("RS01"));
+    assert_eq!(load::file_type(Quality::ViperAtmos), None);
+    assert_eq!(load::file_type(Quality::ViperClear), None);
+    assert_eq!(load::file_type(Quality::ViperTape), None);
+    assert_eq!(load::file_type(Quality::Dsd), None);
+    assert_eq!(
+        load::build_filename(SONGMID, MEDIA_MID, Quality::Flac24Bit),
+        Some(format!("RS01{MEDIA_MID}.flac"))
+    );
+    assert_eq!(load::build_filename(SONGMID, MEDIA_MID, Quality::Dsd), None);
+}
+
+#[tokio::test]
+async fn unsupported_quality_fails_without_requesting_detail() {
+    let server = MockServer::start().await;
+    let platform = platform(&server, true, false);
+
+    let error = platform
+        .play_url(&track(), Quality::Dsd)
+        .await
+        .expect_err("QQ 不支持 DSD");
+    assert!(matches!(error, PlatformError::Unavailable { .. }));
 }
 
 #[tokio::test]
