@@ -92,7 +92,6 @@ pub(super) fn draw_track_list(frame: &mut Frame, area: Rect, app: &App) {
             ListItem::new(vec![first, second])
         })
         .collect();
-    let items = spaced_list_items(items);
 
     let list = List::new(items)
         .block(block)
@@ -104,9 +103,7 @@ pub(super) fn draw_track_list(frame: &mut Frame, area: Rect, app: &App) {
         )
         .highlight_symbol("▶ ");
     let mut state = ListState::default();
-    state.select(Some(spaced_list_index(
-        app.track_index.min(app.track_list.len() - 1),
-    )));
+    state.select(Some(app.track_index.min(app.track_list.len() - 1)));
     frame.render_stateful_widget(list, area, &mut state);
 }
 

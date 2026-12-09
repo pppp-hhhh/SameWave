@@ -69,6 +69,11 @@ pub(crate) enum AppEvent {
         liked: bool,
         result: Result<(), String>,
     },
+    /// 指定平台的红心曲目 id 全量加载完成。
+    LikedIdsDone {
+        platform: PlatformId,
+        result: Result<Vec<String>, String>,
+    },
     StatusDone(Vec<(PlatformId, Result<PlatformStatus, String>)>),
     Prepared {
         seq: u64,

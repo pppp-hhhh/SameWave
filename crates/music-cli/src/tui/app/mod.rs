@@ -109,6 +109,8 @@ pub(crate) struct App {
     pub track_list_loading: bool,
     pub track_like_running: bool,
     pub track_liked_ids: HashSet<String>,
+    /// `track_liked_ids` 对应的平台；为空表示尚未加载，界面不应据此标记红心。
+    pub track_liked_platform: Option<PlatformId>,
 
     pub local_browser: LocalBrowser,
     pub local_library: Option<music_local::LocalLibrary>,
@@ -235,6 +237,7 @@ impl App {
             track_list_loading: false,
             track_like_running: false,
             track_liked_ids: HashSet::new(),
+            track_liked_platform: None,
             local_browser: LocalBrowser::Hidden,
             local_library: None,
             local_tracks: Vec::new(),
@@ -501,6 +504,7 @@ impl App {
                 liked,
                 result,
             } => self.on_track_like_done(seq, track_id, liked, result),
+            AppEvent::LikedIdsDone { platform, result } => self.on_liked_ids_done(platform, result),
             AppEvent::StatusDone(statuses) => {
                 self.status_loading = false;
                 for (id, result) in statuses {

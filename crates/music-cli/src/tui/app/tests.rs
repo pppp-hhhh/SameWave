@@ -37,6 +37,9 @@ impl Platform for TestPlatform {
                 daily_recommendations: true,
                 liked_songs: true,
                 liked_write: true,
+                listening_history: false,
+                cloud_tracks: false,
+                followed_artists: false,
             }
         } else {
             music_core::PlatformCapabilities::read_only_playlists()
@@ -168,6 +171,7 @@ fn test_track(source: PlatformId, id: &str) -> Track {
         title: "晴天".into(),
         artists: vec![music_core::Artist::new("周杰伦")],
         album: Some("叶惠美".into()),
+        album_id: None,
         duration_secs: 269,
         cover_url: None,
         credits: Default::default(),
@@ -1054,6 +1058,31 @@ async fn daily_and_liked_views_and_red_heart_work() {
 
     app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), &tx);
     assert_eq!(app.track_browser, TrackBrowser::Hidden);
+}
+
+#[tokio::test]
+async fn opening_playlist_detail_loads_liked_ids_for_red_heart_markers() {
+    let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+
+    assert_eq!(app.track_liked_platform, None);
+    app.load_playlist_detail("1".into(), &tx, PlaylistDetailIntent::View);
+
+    // 详情与红心 id 是两个后台任务，按到达顺序处理，直到红心事件落地。
+    loop {
+        let event = tokio::time::timeout(Duration::from_secs(1), rx.recv())
+            .await
+            .expect("后台任务应及时返回")
+            .expect("应收到事件");
+        let liked_done = matches!(event, AppEvent::LikedIdsDone { .. });
+        app.handle_event(event, &tx);
+        if liked_done {
+            break;
+        }
+    }
+
+    assert_eq!(app.track_liked_platform, Some(PlatformId::Netease));
+    assert!(app.track_liked_ids.contains("ne-1"));
 }
 
 #[tokio::test]

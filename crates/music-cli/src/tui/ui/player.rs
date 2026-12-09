@@ -289,7 +289,7 @@ pub(super) fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
         ("Enter", "播放/详情"),
         ("n/b", "切歌"),
         ("[ ]", "结果列"),
-        ("Tab", "切换"),
+        ("Tab", "搜索↔队列"),
         ("l", "登录"),
         ("s/R", "循环"),
         ("+/-", "音量"),

@@ -160,9 +160,42 @@ pub(super) fn draw_playlist_results(frame: &mut Frame, area: Rect, app: &App) {
 }
 
 pub(super) fn draw_playlist_detail(frame: &mut Frame, area: Rect, app: &App) {
-    let chunks = Layout::vertical([Constraint::Length(8), Constraint::Min(3)]).split(area);
+    // 信息区按内容实际占用的行数伸缩：窄终端下标题、标签、描述换行后，
+    // 固定的 8 行会把第二排操作提示挤出边框，导致提示完全看不见。
+    let height = playlist_info_height(area, app);
+    let chunks = Layout::vertical([Constraint::Length(height), Constraint::Min(3)]).split(area);
     draw_playlist_info(frame, chunks[0], app);
     draw_playlist_tracks(frame, chunks[1], app);
+}
+
+/// 信息区高度：内容换行后的行数 + 边框，至少 4 行，且给曲目列表留出 3 行。
+fn playlist_info_height(area: Rect, app: &App) -> u16 {
+    let Some((info, hint)) = playlist_info_lines(app) else {
+        return 4;
+    };
+    let inner_width = area.width.saturating_sub(2);
+    // 多留一行：Paragraph 按词边界换行，可能比按显示宽度硬切多用一行。
+    let rows = wrap_rows(&info, inner_width) + wrap_rows(&hint, inner_width) + 1;
+    let max = area.height.saturating_sub(3).max(4);
+    u16::try_from(rows)
+        .unwrap_or(u16::MAX)
+        .saturating_add(2)
+        .clamp(4, max)
+}
+
+/// 一组文本行在指定宽度下按显示宽度换行后占用的行数（空行按一行计）。
+pub(super) fn wrap_rows(lines: &[Line<'static>], width: u16) -> usize {
+    if width == 0 {
+        return 0;
+    }
+    let width = usize::from(width);
+    lines
+        .iter()
+        .map(|line| {
+            let cells: usize = line.spans.iter().map(Span::width).sum();
+            cells.max(1).div_ceil(width)
+        })
+        .sum()
 }
 
 pub(super) fn draw_playlist_info(frame: &mut Frame, area: Rect, app: &App) {
@@ -174,13 +207,7 @@ pub(super) fn draw_playlist_info(frame: &mut Frame, area: Rect, app: &App) {
             app.playlist_platform.display_name()
         ));
 
-    let target = app
-        .selected_playlist
-        .as_ref()
-        .map(|detail| &detail.playlist)
-        .or_else(|| app.playlist_results.get(app.playlist_index));
-
-    let Some(playlist) = target else {
+    let Some((info, hint)) = playlist_info_lines(app) else {
         frame.render_widget(
             Paragraph::new(Line::from(Span::styled(
                 if app.playlist_detail_loading {
@@ -197,8 +224,39 @@ pub(super) fn draw_playlist_info(frame: &mut Frame, area: Rect, app: &App) {
         return;
     };
 
-    let mut lines = Vec::new();
-    lines.push(Line::from(Span::styled(
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    // 操作提示贴底固定渲染，信息再长也只压缩上半部分，提示不会被裁掉。
+    let hint_height = if hint.is_empty() {
+        0
+    } else {
+        u16::try_from(wrap_rows(&hint, inner.width).saturating_add(1))
+            .unwrap_or(u16::MAX)
+            .min(inner.height)
+    };
+    let body = Layout::vertical([Constraint::Min(0), Constraint::Length(hint_height)]).split(inner);
+    frame.render_widget(
+        Paragraph::new(Text::from(info)).wrap(Wrap { trim: true }),
+        body[0],
+    );
+    if hint_height > 0 {
+        frame.render_widget(
+            Paragraph::new(Text::from(hint)).wrap(Wrap { trim: true }),
+            body[1],
+        );
+    }
+}
+
+/// 歌单信息行与操作提示行分开返回，便于两者按各自高度布局。
+fn playlist_info_lines(app: &App) -> Option<(Vec<Line<'static>>, Vec<Line<'static>>)> {
+    let playlist = app
+        .selected_playlist
+        .as_ref()
+        .map(|detail| &detail.playlist)
+        .or_else(|| app.playlist_results.get(app.playlist_index))?;
+
+    let mut info = Vec::new();
+    info.push(Line::from(Span::styled(
         playlist.title.clone(),
         Style::default()
             .fg(Color::White)
@@ -234,7 +292,7 @@ pub(super) fn draw_playlist_info(frame: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(DIM),
         ));
     }
-    lines.push(Line::from(meta));
+    info.push(Line::from(meta));
 
     if let Some(detail) = app.selected_playlist.as_ref() {
         let mut badges = Vec::new();
@@ -246,12 +304,12 @@ pub(super) fn draw_playlist_info(frame: &mut Frame, area: Rect, app: &App) {
         if detail.is_private {
             badges.push("私密");
         }
-        lines.push(Line::from(Span::styled(
+        info.push(Line::from(Span::styled(
             badges.join(" · "),
             Style::default().fg(if detail.subscribed { OK } else { DIM }),
         )));
         if !detail.tags.is_empty() {
-            lines.push(Line::from(vec![
+            info.push(Line::from(vec![
                 Span::styled("标签 ", Style::default().fg(DIM)),
                 Span::styled(detail.tags.join(" / "), Style::default().fg(ACCENT)),
             ]));
@@ -262,38 +320,34 @@ pub(super) fn draw_playlist_info(frame: &mut Frame, area: Rect, app: &App) {
             .map(str::trim)
             .filter(|desc| !desc.is_empty())
         {
-            lines.push(Line::from(Span::styled(
+            info.push(Line::from(Span::styled(
                 desc.to_string(),
                 Style::default().fg(Color::Gray),
             )));
         }
     }
 
+    let mut hint = Vec::new();
     if app.playlist_detail_loading {
-        lines.push(Line::from(Span::styled(
+        info.push(Line::from(Span::styled(
             format!("{} 正在拉取全部曲目…", spinner(app.tick_count)),
             Style::default().fg(ACCENT),
         )));
     } else if app.can_manage_current_playlist() {
-        lines.push(hint_text(
+        hint.push(hint_text(
             "{Enter} 播放 · {a} 入队 · {Ctrl+A} 整单入队 · {Ctrl+R} 替换队列 · {x} 移除曲目 · {Esc} 返回",
         ));
-        lines.push(hint_text(
+        hint.push(hint_text(
             "{e} 改名 · {i} 描述 · {T} 标签 · {A} 加歌 · {S} 收藏 · {D} 删除",
         ));
     } else {
-        lines.push(hint_text(
+        hint.push(hint_text(
             "{Enter} 播放 · {a} 入队 · {Ctrl+A} 整单入队 · {Ctrl+R} 替换队列 · {Esc} 返回",
         ));
-        lines.push(hint_text("{S} 收藏 / 取消收藏 · 仅自己的歌单可编辑"));
+        hint.push(hint_text("{S} 收藏 / 取消收藏 · 仅自己的歌单可编辑"));
     }
 
-    frame.render_widget(
-        Paragraph::new(Text::from(lines))
-            .block(block)
-            .wrap(Wrap { trim: true }),
-        area,
-    );
+    Some((info, hint))
 }
 
 pub(super) fn draw_playlist_tracks(frame: &mut Frame, area: Rect, app: &App) {
@@ -338,11 +392,18 @@ pub(super) fn draw_playlist_tracks(frame: &mut Frame, area: Rect, app: &App) {
                 .now_playing
                 .as_ref()
                 .is_some_and(|now| now.track.key() == track.key());
+            // 只有当前平台的红心 id 列表已加载时才标记，避免把别家 id 误判成本曲红心。
+            let liked = app.track_liked_platform == Some(track.source)
+                && app.track_liked_ids.contains(&track.source_id);
             let first = Line::from(vec![
                 Span::styled(format!("{index:>2} "), Style::default().fg(DIM)),
                 Span::styled(
                     if playing { "♪ " } else { "  " },
                     Style::default().fg(OK).add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(
+                    if liked { "♥ " } else { "♡ " },
+                    Style::default().fg(if liked { BAD } else { DIM }),
                 ),
                 Span::styled(
                     track.title.clone(),

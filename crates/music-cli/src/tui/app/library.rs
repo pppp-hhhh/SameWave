@@ -632,6 +632,7 @@ impl App {
         match result {
             Ok((tracks, liked_ids)) => {
                 self.track_liked_ids = liked_ids.into_iter().collect();
+                self.track_liked_platform = Some(self.playlist_platform);
                 self.track_index = 0;
                 if tracks.is_empty() {
                     self.error = Some(format!("{}为空", track_view_label(view)));
@@ -645,6 +646,56 @@ impl App {
                 self.track_list.clear();
                 self.track_index = 0;
                 self.error = Some(error.clone());
+                self.log(error);
+            }
+        }
+    }
+
+    /// 懒加载当前平台的红心曲目 id：仅首次进入歌单详情时请求，
+    /// 数据只用于界面标记，失败不影响歌单浏览。
+    pub(super) fn ensure_liked_ids(&mut self, tx: &UnboundedSender<AppEvent>) {
+        let platform_id = self.playlist_platform;
+        if !self.capabilities_for(platform_id).liked_songs {
+            return;
+        }
+        if self.track_liked_platform == Some(platform_id) {
+            return;
+        }
+        self.track_liked_platform = Some(platform_id);
+        self.track_liked_ids.clear();
+
+        let platforms = Arc::clone(&self.platforms);
+        let platform_label = platform_id.display_name().to_string();
+        let tx = tx.clone();
+        tokio::spawn(async move {
+            let result = match platforms.get(&platform_id) {
+                Some(platform) => platform
+                    .liked_song_ids()
+                    .await
+                    .map_err(|error| format!("{platform_label}读取红心列表失败: {error}")),
+                None => Err(format!("{platform_label}未注册适配器")),
+            };
+            let _ = tx.send(AppEvent::LikedIdsDone {
+                platform: platform_id,
+                result,
+            });
+        });
+    }
+
+    pub(super) fn on_liked_ids_done(
+        &mut self,
+        platform: PlatformId,
+        result: Result<Vec<String>, String>,
+    ) {
+        if self.track_liked_platform != Some(platform) {
+            return;
+        }
+        match result {
+            Ok(ids) => self.track_liked_ids = ids.into_iter().collect(),
+            Err(error) => {
+                // 失败时放开标记，下次打开歌单详情可以重试。
+                self.track_liked_ids.clear();
+                self.track_liked_platform = None;
                 self.log(error);
             }
         }

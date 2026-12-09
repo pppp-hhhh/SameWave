@@ -201,6 +201,8 @@ impl App {
         self.playlist_tracks.clear();
         self.playlist_track_index = 0;
         self.error = None;
+        // 曲目列表要显示红心状态，顺手把该平台的红心 id 拉一次（已加载则跳过）。
+        self.ensure_liked_ids(tx);
 
         let platforms = Arc::clone(&self.platforms);
         let platform_id = self.playlist_platform;
