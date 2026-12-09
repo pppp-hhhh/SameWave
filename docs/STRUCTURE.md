@@ -6,15 +6,21 @@
 
 ```
 .
-├── Cargo.toml                          workspace（7 个成员）
+├── Cargo.toml                          workspace（8 个成员）
 ├── README.md
 ├── docs/
 │   ├── API.md
+│   ├── INSTALLER.md                    macOS 安装器设计
+│   ├── RELEASING.md                    Beta 发布流程
 │   ├── NETEASE_RESEARCH.md             网易云接口调研
 │   ├── KUGOU_RESEARCH.md               酷狗接口调研
 │   ├── QQ_RESEARCH.md                  QQ音乐接口调研
+│   ├── APPLE_MUSIC_RESEARCH.md         Apple Music 接口调研（未接入）
+│   ├── SPOTIFY_RESEARCH.md             Spotify 接口调研（未接入）
 │   ├── STRUCTURE.md                    本文件
 │   └── 音乐平台API调研报告.md           三家平台接口与合规调研
+├── packaging/
+│   └── macos/                          App Bundle / DMG 打包
 └── crates/
     ├── music-core/                     ✅ 完整
     │   ├── Cargo.toml
@@ -77,10 +83,10 @@
     │   ├── Cargo.toml
     │   └── src/
     │       ├── lib.rs
-    │       ├── play.rs                 ✅ 音频线程 / 播放快照 / 无设备降级时间轴
+    │       ├── play.rs                 ✅ 音频线程 / PCM 环形缓冲 / 播放快照 / 无设备降级时间轴
     │       ├── queue.rs                ✅ 队列 / 循环 / 随机
     │       ├── lyric_sync.rs           ✅ 歌词定位 / 偏移 / 逐字进度
-    │       └── equalizer.rs            🔲 音效与响度（骨架）
+    │       └── equalizer.rs            ✅ 10 段 EQ / 预设 / 实时参数
     │
     ├── music-service/                  ✅ 完整
     │   ├── Cargo.toml
@@ -109,24 +115,59 @@
     │       ├── library.rs              ✅ 增量索引 / 搜索 / 分组 / JSON 持久化
     │       └── import_export.rs        ✅ M3U/M3U8 / 纯文本导入导出
     │
-    └── music-cli/                      ✅ 可运行
+    ├── music-cli/                      ✅ 可运行
+    │   ├── Cargo.toml
+    │   └── src/
+    │       ├── main.rs                 命令定义（clap）
+    │       ├── app.rs                  共享平台注册、作用域与并发搜索
+    │       ├── app/commands/            命令实现：system/login/playlist/account/
+    │       │                            discovery/media/comment/migrate/play/local
+    │       ├── session.rs              登录会话：导入/复核续存/刷新/登出（CLI 与 TUI 共用）
+    │       ├── browser_cookie.rs       本机浏览器/profile 探测与 Cookie 读取
+    │       ├── render.rs               终端输出格式
+    │       ├── qr.rs                   终端二维码渲染（Unicode 半块 + 静区）
+    │       └── tui/                    交互式播放器：事件循环、状态与渲染
+    │           ├── mod.rs              终端初始化、输入线程与事件循环
+    │           ├── app/                TUI 状态机（按搜索/歌单/资料库/播放/登录分域）
+    │           └── ui/                 ratatui 渲染（按搜索/歌单/资料库/播放器分域）
+    │
+    └── music-desktop/                  ✅ GPUI Kit 桌面端
         ├── Cargo.toml
+        ├── README.md                   运行方式、页面能力与边界
         └── src/
-            ├── main.rs                 命令定义（clap）
-            ├── app.rs                  共享平台注册、作用域与并发搜索
-            ├── app/commands/            命令实现：system/login/playlist/account/
-            │                            discovery/media/comment/migrate/play/local
-            ├── session.rs              登录会话：导入/复核续存/刷新/登出（CLI 与 TUI 共用）
-            ├── browser_cookie.rs       本机浏览器/profile 探测与 Cookie 读取
-            ├── render.rs               终端输出格式
-            ├── qr.rs                   终端二维码渲染（Unicode 半块 + 静区）
-            └── tui/                    交互式播放器：事件循环、状态与渲染
-                ├── mod.rs              终端初始化、输入线程与事件循环
-                ├── app/                TUI 状态机（按搜索/歌单/资料库/播放/登录分域）
-                └── ui/                 ratatui 渲染（按搜索/歌单/资料库/播放器分域）
+            ├── main.rs                 窗口、资源、菜单与应用快捷键初始化
+            ├── app/                    应用层编排（导航/搜索/队列/播放/媒体/歌单/会话/设置）
+            │   ├── mod.rs              DesktopApp 结构、共享网络入口与单元测试
+            │   ├── init.rs             构造器、输入订阅与初始页面加载
+            │   ├── navigation.rs       页面路由、专辑/歌单入队与歌手/MV 详情加载
+            │   ├── search.rs           聚合搜索、联想与搜索命中分发
+            │   ├── queue.rs            队列快照、增删与排序
+            │   ├── playback.rs         播放控制、seek、播放 ticker 与系统媒体事件
+            │   ├── media.rs            封面、歌词与 Last.fm 同步
+            │   ├── actions.rs          曲目菜单动作、红心与歌单成员增删
+            │   ├── playlist_editor.rs  歌单新建、编辑、收藏与删除
+            │   ├── session.rs          登录、会话巡检与平台顺序
+            │   ├── settings.rs         本地库、音质、主题与缓存设置
+            │   ├── tabs.rs             评论与相似歌曲按当前曲目加载
+            │   ├── shell.rs            浮层、托盘、迷你播放器与全局快捷键
+            │   └── render.rs           根视图渲染、状态栏与通知
+            ├── model.rs                页面、加载状态与视图数据
+            ├── actions.rs              菜单与快捷键动作定义
+            ├── artwork.rs              真实封面下载、倾斜渲染与主色提取
+            ├── theme.rs                设计 token、运行时主题与封面取色
+            ├── local_lyric.rs          本地同名 LRC 读取与解码
+            ├── system_media.rs         macOS Now Playing / Linux MPRIS
+            ├── global_shortcuts.rs     全局媒体快捷键注册与事件分发
+            ├── tray.rs                 macOS 菜单栏 / 系统托盘
+            ├── mini.rs                 独立迷你播放器窗口与命令通道
+            ├── lastfm.rs               Last.fm Now Playing 与 scrobble
+            ├── components/             左栏、浮动播放条、封面与曲目行
+            └── pages/                  home/search/artist/library/discover/local/
+                                        collection/mv/login/settings/playlist_editor
+                                        nowplaying/ 正在播放页（歌词/评论/队列/相似分文件）
 ```
 
-统计：7 个 crate，200 个 `.rs` 文件。骨架文件仍按下方模块状态标注。
+统计：8 个 crate，259 个 `.rs` 文件。骨架文件仍按下方模块状态标注。
 
 > 顶层目录结构三家同构，但实现状态不同：网易云顶层文件提供参数构造，另有
 > `web/` 网页版真实接入；酷狗/QQ 的 `mod.rs` / `search.rs` / `load.rs`
@@ -180,10 +221,17 @@
 
 ### music-player —— 播放内核
 
-`queue` / `lyric_sync` / `play` 已实现；`equalizer` 仍是骨架。音频输出在独立
+`queue` / `lyric_sync` / `play` / `equalizer` 均已实现。音频输出在独立
 线程中创建 rodio `OutputStream` / `Sink`，UI 通过命令通道控制并读取
-`PlaybackSnapshot`。真实直链下载到内存后解码，不落盘；无音频设备时走显式
-降级时间轴。
+`PlaybackSnapshot`。HTTP Range 读取与 symphonia 解码在独立 `music-decode`
+线程中完成，PCM 经约 4 秒容量的 SPSC 环形缓冲交给输出线程；首播预解码
+400ms，underrun 后恢复到 800ms（连续卡顿可抬高到 2 秒）。真实直链不等待
+整首下载，也不落盘；解码器保留真实字节长度以支持 FLAC/MP4 跳转，seek 通过
+重建 PCM 环完成。无音频设备时走显式降级时间轴。
+
+输出线程在 `RingSource` 取出 PCM 块后应用 10 段 RBJ peaking EQ，再交给
+rodio。`EqualizerHandle` 通过原子快照发布参数，播放中更新无需重建 Sink；
+每声道独立维护 biquad 状态，单段与前级增益范围均为 -12 dB ~ +12 dB。
 
 公开 API 见 [api/player.md](api/player.md)。
 
@@ -223,6 +271,62 @@ APE 等常见格式，使用 `lofty` 读取 ID3、Vorbis Comment 与 MP4 标签�
 现有适配器仍使用各自的 Cookie/token 文件，`CredentialStore` 尚未接管其落盘。
 公开 API 见 [api/store.md](api/store.md)。
 
+### music-desktop —— GPUI Kit 桌面端
+
+桌面端是 `music-cli` 之外的第二套应用层，同样只依赖 `music-core` 的
+`Platform` trait 与 `music-service` 的聚合/换源能力，不直接实现任何平台接口。
+
+- `app/` 下的模块共同持有一个 `DesktopApp`：Tokio 运行时、三个平台的注册表、
+  `AudioPlayer`、`PlayQueue`、配置与本地库；网络请求统一通过 `spawn_network`
+  进入后台，UI 只接收快照。
+- `pages/` 提供首页、发现、音乐库、搜索、歌手、MV 详情、通用曲目合集、本地库、
+  账号、设置、歌单编辑浮层与正在播放页；专辑/歌单不再有独立详情页，点击后
+  统一载入播放队列并进入正在播放页的队列 tab。设计 token 来自
+  `design/heyuan-desktop/ypm/`。
+- 正在播放页的四个 tab 分别读取真实歌词游标、评论、队列与相似歌曲；页面按
+  `nowplaying/{heading,lyrics,comments,queue,similar}.rs` 拆分；评论写入在
+  `Platform` 尚无写接口时明确报不支持，不伪造成功。
+- 正在播放页的大幅封面读取最终换源曲目的 `cover_url`，由 `artwork.rs` 在
+  后台下载、解码、生成倾斜阴影图并提取主色；页面背景随真实封面变化，无封面
+  或加载失败时回退到设计渐变占位。
+- 歌曲行、歌单卡、搜索实体、播放条、队列与迷你播放器共用 `artwork.rs` 的
+  缩略图缓存；渲染时只登记可见 URL，播放 ticker 分批下载并解码到 320px，
+  避免长列表一次发起全部封面请求。无真实 `cover_url` 时仍使用设计占位。
+- 歌词页支持点击行 seek、滚轮手动浏览（锁住当前位置，不再跟随播放）、回到
+  当前行恢复跟随、翻译/罗马音/时间/背景开关、字号调整与复制歌词。
+  `nowplaying/lyrics.rs` 的 `LyricPanel` 是独立实体：
+  行高固定、渲染行数按窗口高度估算、视口居中裁剪，小数行差以亚像素 `top`
+  平移；平滑滚动由后台定时器推进，停摆时回退到目标位置，保证滚动必然生效。
+  当前行用 `StyledText` 按字符 run 逐字由暗变亮：优先使用 KRC/YRC 的逐字
+  时间轴，行级 LRC 则把行进度均匀分到每个字符；翻译与罗马音随行进度渐亮。
+  滚动动画只重绘歌词。右侧唱片使用内嵌真实封面的 SVG 黑胶盘，播放时整盘
+  绕中心旋转、暂停时停止；盘面与标签只绘制一次，逐帧仅做变换。音乐库按
+  平台读取喜欢列表、歌单、关注歌手、云盘与
+  听歌历史，不支持的平台明确显示能力边界。
+- 网易云/酷狗账号页走适配器真实扫码流程，二维码由 `qrcode` 在本地生成；
+  QQ 明确引导使用 CLI 导入浏览器 Cookie。
+- 左栏与浮动播放条是共享组件；正在播放页隐藏左栏，保持沉浸式布局。播放条
+  进度支持点击/拖动 seek；音量按钮悬停自动展开竖向滑杆、移出延迟收起，
+  点击按钮静音/恢复；队列按钮直接进入正在播放页的队列 tab。
+- 合集、歌手与队列列表使用虚拟列表，页面状态直接持有
+  `Arc<[Track]>`；队列快照按 `PlayQueue::revision()` 缓存，播放进度刷新
+  不会重复深拷贝整份曲目表。
+- 外观支持深色、浅色与跟随系统，偏好写入 `AppConfig.theme`；切换时同时更新
+  GPUI Kit 组件主题与页面业务 token。
+- 系统能力包括 macOS Now Playing/媒体键、Linux MPRIS、全局媒体快捷键、
+  macOS 菜单栏/系统托盘和独立迷你播放器。所有入口只向主应用发送命令，播放
+  状态仍由同一个 `AudioPlayer` 与队列持有。
+- Last.fm 仅在 `LASTFM_API_KEY`、`LASTFM_API_SECRET`、`LASTFM_SESSION_KEY`
+  同时存在时启用；本地曲目读取同目录 `.lrc`，支持 UTF-8 与 GB18030。
+- 云盘上传与插件音乐源尚未扩展统一 `Platform` 能力，设置页明确标注边界，
+  不提供无真实后端的假入口。
+
+运行：
+
+```bash
+cargo run -p music-desktop
+```
+
 ### music-cli —— 命令行入口
 
 CLI 与 TUI 共用平台注册与平台范围解析；并发搜索与换源解析已下沉到
@@ -254,6 +358,15 @@ TUI 代码在 `tui/`：`mod.rs` 负责终端与事件循环；`app/mod.rs` 只�
 ## 三、依赖关系
 
 ```
+music-desktop
+  ├── music-core
+  ├── music-adapter
+  ├── music-service
+  ├── music-player
+  ├── music-store
+  ├── music-local
+  └── gpui-kit / qrcode / image / reqwest
+
 music-cli
   ├── music-core
   ├── music-adapter
@@ -307,15 +420,17 @@ CLI / TUI: 播放
   │
   ├─ 2. music_service::switch::resolve_playable()
   │        ├─ probe(target)  ────────> Availability
-  │        ├─ Playable      → 直接取流
-  │        └─ 其他          → 进入换源
+  │        ├─ Playable      → 进入按档位取流
+  │        └─ 其他          → 进入换源候选
   │
-  ├─ 3. 换源：pool 中过滤掉同平台候选
-  │        └─ matcher::compare(target, cand)  → MatchScore
-  │              └─ 按分数降序，逐个 probe
-  │                    └─ 第一个 Playable 的即为结果
+  ├─ 3. 高质优先换源：请求档位从高到低
+  │        └─ 同一档位内：目标优先，其余按匹配分降序
+  │              ├─ probe 一次，Playable 则 play_url(当前档位)
+  │              ├─ 实际档位达标 → 选中
+  │              └─ 静默降级 → 记兜底，继续找同档位其他源
   │
-  └─ 4. play_url(track, quality) ────> PlayUrl { url, quality, expires_in }
+  └─ 4. 全部平台降级 ────> 下一档；最终可回退试听
+         └─ play_url(track, quality) ────> PlayUrl { url, quality, expires_in }
 ```
 
 ### 4.3 网易云网页版流（默认）
@@ -391,7 +506,8 @@ samewave [--only <平台>] [--from <平台>]   # 无参数默认进入 TUI
         │              ├─ play_url(chosen, quality) -> PlayUrl
         │              └─ Platform::lyric(chosen)（必要时回退到原曲目）
         ├─ PlayUrl -> music_player::AudioPlayer
-        │              └─ 音频线程：下载到内存 -> rodio 解码 -> Sink
+        │              └─ 解码线程：HTTP Range 流式读取 -> symphonia 解码
+        │                    -> PCM 环形缓冲 -> 音频线程 Sink 输出
         ├─ l       -> 统一登录选择（先选平台，再选该平台登录方式）
         │              ├─ 打开弹窗自动检测三平台登录态，r 重新检测
         │              ├─ 扫码方式：网易云 / 酷狗 App / 酷狗微信 / QQ 手机 QQ / QQ 微信
@@ -440,7 +556,7 @@ CLI: samewave local play <路径或关键词>
   ├─ 现有文件 -> tag::read + LocalTrack::new
   └─ 关键词 -> LocalLibrary::search
         └─> AudioPlayer::load_file(track.key(), path, duration)
-              └─> 音频线程读盘 -> rodio 解码 -> Sink
+              └─> 解码线程读盘 -> symphonia 解码 -> PCM 环形缓冲 -> Sink
 
 TUI: samewave（无参数）-> F 打开本地库
   └─> LocalLibrary::load
