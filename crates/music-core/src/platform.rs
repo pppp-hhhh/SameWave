@@ -4,9 +4,9 @@
 //! 只依赖这个 trait，不关心底层是网页版还是社区接口。
 
 use crate::model::{
-    Account, AlbumDetail, ArtistDetail, Availability, Comment, CommentSort, LoginMethod, Lyric,
-    MvDetail, MvPlayUrl, PlatformId, PlayUrl, Playlist, PlaylistDetail, Quality, Radio,
-    SearchCategory, SearchHit, SearchQuery, Track,
+    Account, AlbumDetail, ArtistDetail, ArtistItem, Availability, Comment, CommentSort,
+    LoginMethod, Lyric, MvDetail, MvPlayUrl, PlatformId, PlayUrl, Playlist, PlaylistDetail,
+    Quality, Radio, SearchCategory, SearchHit, SearchQuery, Track,
 };
 use async_trait::async_trait;
 use std::fmt;
@@ -162,6 +162,12 @@ pub struct PlatformCapabilities {
     pub liked_songs: bool,
     /// 支持红心/取消红心。
     pub liked_write: bool,
+    /// 支持读取账号听歌历史。
+    pub listening_history: bool,
+    /// 支持读取账号云盘曲目。
+    pub cloud_tracks: bool,
+    /// 支持读取账号关注歌手。
+    pub followed_artists: bool,
 }
 
 impl PlatformCapabilities {
@@ -179,6 +185,9 @@ impl PlatformCapabilities {
             daily_recommendations: false,
             liked_songs: false,
             liked_write: false,
+            listening_history: false,
+            cloud_tracks: false,
+            followed_artists: false,
         }
     }
 }
@@ -197,6 +206,9 @@ impl Default for PlatformCapabilities {
             daily_recommendations: false,
             liked_songs: false,
             liked_write: false,
+            listening_history: false,
+            cloud_tracks: false,
+            followed_artists: false,
         }
     }
 }
@@ -445,6 +457,36 @@ pub trait Platform: Send + Sync {
         Err(PlatformError::NotImplemented {
             platform: self.id(),
             feature: "喜欢列表",
+        })
+    }
+
+    /// 账号听歌历史，按平台返回顺序。未接入的平台明确返回 `NotImplemented`。
+    async fn listening_history(&self, limit: usize) -> Result<Vec<Track>, PlatformError> {
+        let _ = limit;
+        Err(PlatformError::NotImplemented {
+            platform: self.id(),
+            feature: "听歌历史",
+        })
+    }
+
+    /// 账号云盘曲目。未接入的平台明确返回 `NotImplemented`。
+    async fn cloud_tracks(&self, limit: usize) -> Result<Vec<Track>, PlatformError> {
+        let _ = limit;
+        Err(PlatformError::NotImplemented {
+            platform: self.id(),
+            feature: "云盘",
+        })
+    }
+
+    /// 账号关注歌手；第二个返回值表示是否还有下一页。
+    async fn followed_artists(
+        &self,
+        page: usize,
+    ) -> Result<(Vec<ArtistItem>, bool), PlatformError> {
+        let _ = page;
+        Err(PlatformError::NotImplemented {
+            platform: self.id(),
+            feature: "关注歌手",
         })
     }
 

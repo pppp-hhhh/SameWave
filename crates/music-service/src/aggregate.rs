@@ -133,6 +133,7 @@ mod tests {
             title: id.into(),
             artists: vec![Artist::new("测试歌手")],
             album: None,
+            album_id: None,
             duration_secs: 180,
             cover_url: None,
             credits: Default::default(),

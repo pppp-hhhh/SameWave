@@ -137,12 +137,15 @@ pub async fn resolve_playable(
 流程：
 
 1. 先 `probe` 目标曲目并记录；
-2. 目标 `Playable` 时直接选目标；
-3. 否则筛选其他平台的候选：`matcher::compare` 达到阈值、按 `source_id` 去重、
-   按匹配分降序（同分按曲目主键升序）；
-4. 逐个 `probe` 候选，遇到第一个 `Playable` 立即停止；
-5. 全程没有完整源时，回退到第一个 `Preview`（目标或候选）；
-6. 对最终选中的曲目调用 `Platform::play_url`。
+2. 筛选其他平台的候选：`matcher::compare` 达到阈值、按 `source_id` 去重、
+   按匹配分降序（同分按曲目主键升序），最多取前 8 个；
+3. 从请求音质开始逐档向下尝试；每个档位内目标曲目排第一，其余候选按匹配分排序；
+4. 每个候选只 `probe` 一次；`Playable` 时按当前档位调用 `Platform::play_url`；
+5. 平台返回的 `PlayUrl.quality` 低于当前档位时记作兜底候选，继续尝试同档位
+   的其他平台；所有平台都降级后才进入下一档；
+6. 任一平台实际返回当前档位或更高档位时立即选中；
+7. 全程没有完整源时，按目标优先、候选匹配分顺序尝试 `Preview` 试听；
+8. `Unavailable` / `Unauthorized` 会继续尝试更低档位，其他取流错误会跳过该平台。
 
 - `target_availability` 在探测本身失败时记为
   `Availability::Unavailable { reason: 错误文本 }`；
@@ -150,6 +153,7 @@ pub async fn resolve_playable(
 - `probes` 按探测顺序记录目标与所有已尝试候选，`score` 对目标为 `None`；
 - `is_preview()` 判断最终 `availability` 是否为 `Preview`；
 - `switch_note()` 生成「从 A 换到 B（分数）」与试听兜底的可读提示；
+- `play_url.quality` 始终是平台实际返回的档位，可能低于请求档位；
 - 本模块不输出终端文本，CLI/TUI 自行决定展示方式。
 
 ## `music_service::migrate`

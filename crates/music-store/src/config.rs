@@ -4,7 +4,7 @@
 
 use anyhow::{bail, Context, Result};
 use fs2::FileExt;
-use music_core::{PlatformId, Quality};
+use music_core::{PlatformId, Quality, Track};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
@@ -38,7 +38,7 @@ pub enum LogLevel {
 /// 本地配置。
 ///
 /// 所有字段都带默认值：旧文件缺少某个字段时只补该字段，不要求整份重写。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
     pub config_version: u32,
@@ -49,7 +49,40 @@ pub struct AppConfig {
     pub theme: Theme,
     pub proxy: Option<String>,
     pub cache_limit_mb: u64,
+    /// 缓存目录；`None` 表示使用配置目录下的默认位置。
+    pub cache_dir: Option<String>,
     pub log_level: LogLevel,
+    /// 上次退出时停留的页面（`music-desktop` 的 `Page` 名），启动时恢复。
+    pub last_page: Option<String>,
+    /// 上次退出时的窗口位置与尺寸（逻辑像素）。
+    pub window: Option<WindowPlacement>,
+    /// 上次的音量，启动时恢复。
+    pub volume: Option<f32>,
+    /// 上次的播放队列与当前曲目，启动时恢复（不自动播放）。
+    pub queue: Option<QueueState>,
+}
+
+/// 窗口位置与尺寸。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct WindowPlacement {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+/// 持久化的播放队列。
+///
+/// 只保存曲目元数据与队列位置，不保存任何播放直链：
+/// 直链带短时效签名，重启后必须重新解析才能播放。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QueueState {
+    pub tracks: Vec<Track>,
+    /// 当前曲目在 `tracks` 中的下标。
+    pub current: Option<usize>,
+    /// `off` / `all` / `one`。
+    pub repeat: String,
+    pub shuffle: bool,
 }
 
 impl Default for AppConfig {
@@ -61,7 +94,12 @@ impl Default for AppConfig {
             theme: Theme::System,
             proxy: None,
             cache_limit_mb: 512,
+            cache_dir: None,
             log_level: LogLevel::Info,
+            last_page: None,
+            window: None,
+            volume: None,
+            queue: None,
         }
     }
 }
@@ -483,6 +521,55 @@ mod tests {
         let store = ConfigStore::new(dir.join("config.json"));
         store.load().expect("读取不应失败");
         assert!(dir.join("config.lock").exists());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn queue_state_round_trips_through_config_file() {
+        let dir = temp_dir("queue");
+        let store = ConfigStore::new(dir.join("config.json"));
+        let track = Track {
+            source: PlatformId::Netease,
+            source_id: "42".into(),
+            title: "晴天".into(),
+            artists: vec![music_core::Artist::new("周杰伦")],
+            album: None,
+            album_id: None,
+            duration_secs: 269,
+            cover_url: None,
+            credits: Default::default(),
+        };
+        let queue = QueueState {
+            tracks: vec![track],
+            current: Some(0),
+            repeat: "all".into(),
+            shuffle: true,
+        };
+        store
+            .update(|config| {
+                config.last_page = Some("now-playing".into());
+                config.queue = Some(queue.clone());
+            })
+            .expect("应保存队列状态");
+
+        let loaded = store.load().expect("应能读取").expect("配置应存在");
+        assert_eq!(loaded.last_page.as_deref(), Some("now-playing"));
+        assert_eq!(loaded.queue, Some(queue));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn cache_dir_round_trips_and_defaults_to_none() {
+        let dir = temp_dir("cache-dir");
+        let store = ConfigStore::new(dir.join("config.json"));
+        let config = store.load_or_create().expect("应生成默认配置");
+        assert_eq!(config.cache_dir, None);
+
+        store
+            .update(|config| config.cache_dir = Some("/tmp/samewave-cache".into()))
+            .expect("应保存缓存目录");
+        let loaded = store.load().expect("应能读取").expect("配置应存在");
+        assert_eq!(loaded.cache_dir.as_deref(), Some("/tmp/samewave-cache"));
         let _ = fs::remove_dir_all(dir);
     }
 }

@@ -6,11 +6,24 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Artist {
     pub name: String,
+    /// 平台内歌手 id；缺失时上层不得用名字猜 id。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artist_id: Option<String>,
 }
 
 impl Artist {
     pub fn new(name: impl Into<String>) -> Self {
-        Self { name: name.into() }
+        Self {
+            name: name.into(),
+            artist_id: None,
+        }
+    }
+
+    pub fn with_id(name: impl Into<String>, artist_id: Option<String>) -> Self {
+        Self {
+            name: name.into(),
+            artist_id,
+        }
     }
 }
 
@@ -60,6 +73,9 @@ pub struct Track {
     pub title: String,
     pub artists: Vec<Artist>,
     pub album: Option<String>,
+    /// 平台内专辑 id；缺失时播放条不提供专辑跳转。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub album_id: Option<String>,
     /// 时长（秒）。换源匹配的核心依据之一，务必尽量填准。
     pub duration_secs: u32,
     pub cover_url: Option<String>,

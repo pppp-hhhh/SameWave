@@ -164,6 +164,7 @@ mod tests {
             title: format!("测试歌曲{id}"),
             artists: vec![Artist::new("测试歌手")],
             album: Some("测试专辑".into()),
+            album_id: Some("album-1".into()),
             duration_secs: 180,
             cover_url: None,
             credits: Default::default(),

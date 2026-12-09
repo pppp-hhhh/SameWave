@@ -181,6 +181,7 @@ mod tests {
             title: title.to_string(),
             artists: artists.iter().map(|a| Artist::new(*a)).collect(),
             album: Some(album.to_string()),
+            album_id: None,
             duration_secs: dur,
             cover_url: None,
             credits: Default::default(),

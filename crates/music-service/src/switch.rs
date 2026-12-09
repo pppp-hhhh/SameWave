@@ -4,10 +4,12 @@
 
 use music_adapter::PlatformMap;
 use music_core::{Availability, PlatformError, PlatformId, PlayUrl, Quality, Track};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use thiserror::Error;
 
 use crate::matcher::{self, MatchScore};
+
+const MAX_SWITCH_CANDIDATES: usize = 8;
 
 /// 一次探测记录。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,9 +77,10 @@ pub enum SwitchError {
 
 /// 解析一首歌在当前平台注册表下的可播来源，并在选中后立即取流。
 ///
-/// - 完整可播优先；
-/// - 没有完整源时保留第一个试听源；
-/// - 换源候选按匹配分降序探测，匹配分低于阈值的候选不会进入换源列表。
+/// - 按目标音质从高到低尝试，高音质源优先于低音质源；
+/// - 同一档位内按匹配分降序选择，目标曲目始终排在最前；
+/// - 平台静默降级时先记为兜底，继续寻找同档位的其他源；
+/// - 所有平台都降级时才逐级回退，最终可回退到试听片段。
 pub async fn resolve_playable(
     platforms: &PlatformMap,
     target: &Track,
@@ -98,71 +101,191 @@ pub async fn resolve_playable(
             });
 
     let mut probes = vec![target_record];
-    let mut chosen: Option<(Track, Availability, Option<MatchScore>)> = None;
-    let mut preview: Option<(Track, Availability, Option<MatchScore>)> = None;
-
-    if target_availability.is_playable() {
-        chosen = Some((target.clone(), target_availability.clone(), None));
-    } else if matches!(target_availability, Availability::Preview { .. }) {
-        preview = Some((target.clone(), target_availability.clone(), None));
+    let mut ordered = Vec::with_capacity(candidates.len() + 1);
+    ordered.push(Candidate {
+        track: target.clone(),
+        score: None,
+    });
+    for (track, score) in scored_candidates(target, candidates)
+        .into_iter()
+        .take(MAX_SWITCH_CANDIDATES)
+    {
+        ordered.push(Candidate {
+            track,
+            score: Some(score),
+        });
     }
 
-    if chosen.is_none() {
-        let mut scored = scored_candidates(target, candidates);
+    let mut availability_by_key = HashMap::new();
+    availability_by_key.insert(target.key(), target_availability.clone());
 
-        for (candidate, score) in scored.drain(..) {
-            let record = ProbeRecord {
-                track: candidate.clone(),
-                score: Some(score),
-                result: probe(platforms, &candidate).await,
+    let mut previews = Vec::new();
+    if matches!(target_availability, Availability::Preview { .. }) {
+        previews.push((ordered[0].clone(), target_availability.clone()));
+    }
+
+    let mut fallback_by_key: HashMap<String, PlayUrl> = HashMap::new();
+    let mut play_errors: Vec<(PlatformId, PlatformError)> = Vec::new();
+
+    for tier in quality_ladder(quality) {
+        for candidate in &ordered {
+            let availability = match availability_by_key.get(&candidate.track.key()) {
+                Some(availability) => availability.clone(),
+                None => {
+                    let record = ProbeRecord {
+                        track: candidate.track.clone(),
+                        score: candidate.score,
+                        result: probe(platforms, &candidate.track).await,
+                    };
+                    let availability = record.availability().cloned();
+                    probes.push(record);
+                    let Some(availability) = availability else {
+                        continue;
+                    };
+                    availability_by_key.insert(candidate.track.key(), availability.clone());
+                    availability
+                }
             };
-            let availability = record.availability().cloned();
-            probes.push(record);
 
-            let Some(availability) = availability else {
+            match availability {
+                Availability::Playable => {}
+                Availability::Preview { .. } => {
+                    if !previews
+                        .iter()
+                        .any(|(known, _)| known.track.key() == candidate.track.key())
+                    {
+                        previews.push((candidate.clone(), availability));
+                    }
+                    continue;
+                }
+                _ => continue,
+            }
+
+            if let Some(play_url) = fallback_by_key.get(&candidate.track.key()) {
+                if play_url.quality >= tier {
+                    return Ok(resolution(
+                        target,
+                        target_availability,
+                        candidate,
+                        availability,
+                        play_url.clone(),
+                        probes,
+                    ));
+                }
+                continue;
+            }
+
+            let Some(platform) = platforms.get(&candidate.track.source) else {
                 continue;
             };
-            if availability.is_playable() {
-                chosen = Some((candidate, availability, Some(score)));
-                break;
-            }
-            if matches!(availability, Availability::Preview { .. }) && preview.is_none() {
-                preview = Some((candidate, availability, Some(score)));
+
+            match platform.play_url(&candidate.track, tier).await {
+                Ok(play_url) if play_url.quality >= tier => {
+                    return Ok(resolution(
+                        target,
+                        target_availability,
+                        candidate,
+                        availability,
+                        play_url,
+                        probes,
+                    ));
+                }
+                Ok(play_url) => {
+                    let replace = fallback_by_key
+                        .get(&candidate.track.key())
+                        .map_or(true, |known| play_url.quality > known.quality);
+                    if replace {
+                        fallback_by_key.insert(candidate.track.key(), play_url);
+                    }
+                }
+                Err(error) => {
+                    let retry_lower = matches!(
+                        error,
+                        PlatformError::Unavailable { .. } | PlatformError::Unauthorized { .. }
+                    );
+                    play_errors.push((candidate.track.source, error));
+                    if !retry_lower {
+                        availability_by_key.insert(
+                            candidate.track.key(),
+                            Availability::Unavailable {
+                                reason: "取流失败，已跳过该平台".into(),
+                            },
+                        );
+                    }
+                }
             }
         }
     }
 
-    let (track, availability, score) =
-        chosen
-            .or(preview)
-            .ok_or_else(|| SwitchError::NoPlayableSource {
-                title: target.title.clone(),
-            })?;
-    let platform = platforms
-        .get(&track.source)
-        .ok_or(SwitchError::MissingPlatform {
-            platform: track.source,
-        })?;
-    let play_url =
-        platform
-            .play_url(&track, quality)
-            .await
-            .map_err(|error| SwitchError::PlayUrl {
-                platform: track.source,
-                error,
-            })?;
+    let mut preview_error = None;
+    for (candidate, availability) in previews {
+        let Some(platform) = platforms.get(&candidate.track.source) else {
+            continue;
+        };
+        let preview_quality = quality.min(Quality::Low128);
+        match platform.play_url(&candidate.track, preview_quality).await {
+            Ok(play_url) => {
+                return Ok(resolution(
+                    target,
+                    target_availability,
+                    &candidate,
+                    availability,
+                    play_url,
+                    probes,
+                ));
+            }
+            Err(error) => {
+                if preview_error.is_none() {
+                    preview_error = Some((candidate.track.source, error));
+                }
+            }
+        }
+    }
 
-    let switched_from = (track.key() != target.key()).then_some(target.source);
-    Ok(PlaybackResolution {
+    if let Some((platform, error)) = preview_error.or_else(|| play_errors.into_iter().last()) {
+        return Err(SwitchError::PlayUrl { platform, error });
+    }
+
+    Err(SwitchError::NoPlayableSource {
+        title: target.title.clone(),
+    })
+}
+
+#[derive(Debug, Clone)]
+struct Candidate {
+    track: Track,
+    score: Option<MatchScore>,
+}
+
+/// 从请求档位开始逐级向下回退，最高档为请求值，最低档固定为 128k。
+fn quality_ladder(requested: Quality) -> Vec<Quality> {
+    let all = Quality::all();
+    let position = all
+        .iter()
+        .position(|quality| *quality == requested)
+        .unwrap_or(0);
+    all[..=position].iter().rev().copied().collect()
+}
+
+fn resolution(
+    target: &Track,
+    target_availability: Availability,
+    candidate: &Candidate,
+    availability: Availability,
+    play_url: PlayUrl,
+    probes: Vec<ProbeRecord>,
+) -> PlaybackResolution {
+    let switched_from = (candidate.track.key() != target.key()).then_some(target.source);
+    PlaybackResolution {
         target: target.clone(),
         target_availability,
-        track,
+        track: candidate.track.clone(),
         play_url,
         availability,
         switched_from,
-        score,
+        score: candidate.score,
         probes,
-    })
+    }
 }
 
 async fn probe(platforms: &PlatformMap, track: &Track) -> Result<Availability, String> {
@@ -210,6 +333,33 @@ mod tests {
     struct FakePlatform {
         id: PlatformId,
         availability: Availability,
+        max_quality: Quality,
+        fail_above: bool,
+    }
+
+    impl FakePlatform {
+        fn new(id: PlatformId, availability: Availability) -> Self {
+            Self {
+                id,
+                availability,
+                max_quality: Quality::Dsd,
+                fail_above: false,
+            }
+        }
+
+        fn capped(
+            id: PlatformId,
+            availability: Availability,
+            max_quality: Quality,
+            fail_above: bool,
+        ) -> Self {
+            Self {
+                id,
+                availability,
+                max_quality,
+                fail_above,
+            }
+        }
     }
 
     #[async_trait]
@@ -239,9 +389,20 @@ mod tests {
             track: &Track,
             quality: Quality,
         ) -> Result<PlayUrl, PlatformError> {
+            let actual = if quality > self.max_quality {
+                if self.fail_above {
+                    return Err(PlatformError::unavailable(
+                        self.id,
+                        format!("不支持 {quality}"),
+                    ));
+                }
+                self.max_quality
+            } else {
+                quality
+            };
             Ok(PlayUrl {
                 url: format!("https://cdn.example.com/{}/{}", self.id, track.source_id),
-                quality,
+                quality: actual,
                 expires_in: Some(600),
                 referer: None,
                 user_agent: None,
@@ -256,6 +417,7 @@ mod tests {
             title: title.into(),
             artists: vec![Artist::new(artist)],
             album: Some("同一专辑".into()),
+            album_id: None,
             duration_secs: duration,
             cover_url: None,
             credits: Default::default(),
@@ -264,31 +426,38 @@ mod tests {
 
     fn platforms(availability: &[(PlatformId, Availability)]) -> PlatformMap {
         let map: HashMap<PlatformId, Availability> = availability.iter().cloned().collect();
+        let netease = FakePlatform::new(
+            PlatformId::Netease,
+            map.get(&PlatformId::Netease)
+                .cloned()
+                .unwrap_or(Availability::Unavailable {
+                    reason: "未配置".into(),
+                }),
+        );
+        let qq = FakePlatform::new(
+            PlatformId::QQ,
+            map.get(&PlatformId::QQ)
+                .cloned()
+                .unwrap_or(Availability::Unavailable {
+                    reason: "未配置".into(),
+                }),
+        );
+        let kugou = FakePlatform::new(
+            PlatformId::Kugou,
+            map.get(&PlatformId::Kugou)
+                .cloned()
+                .unwrap_or(Availability::Unavailable {
+                    reason: "未配置".into(),
+                }),
+        );
+        platforms_with(netease, qq, kugou)
+    }
+
+    fn platforms_with(netease: FakePlatform, qq: FakePlatform, kugou: FakePlatform) -> PlatformMap {
         build_platforms_with_overrides(
-            Some(Box::new(FakePlatform {
-                id: PlatformId::Netease,
-                availability: map.get(&PlatformId::Netease).cloned().unwrap_or(
-                    Availability::Unavailable {
-                        reason: "未配置".into(),
-                    },
-                ),
-            })),
-            Some(Box::new(FakePlatform {
-                id: PlatformId::QQ,
-                availability: map.get(&PlatformId::QQ).cloned().unwrap_or(
-                    Availability::Unavailable {
-                        reason: "未配置".into(),
-                    },
-                ),
-            })),
-            Some(Box::new(FakePlatform {
-                id: PlatformId::Kugou,
-                availability: map.get(&PlatformId::Kugou).cloned().unwrap_or(
-                    Availability::Unavailable {
-                        reason: "未配置".into(),
-                    },
-                ),
-            })),
+            Some(Box::new(netease)),
+            Some(Box::new(qq)),
+            Some(Box::new(kugou)),
         )
     }
 
@@ -335,6 +504,68 @@ mod tests {
         assert!(resolution.score.is_some());
         assert_eq!(resolution.probes.len(), 3);
         assert_eq!(resolution.play_url.quality, Quality::Flac);
+    }
+
+    #[tokio::test]
+    async fn prefers_higher_quality_source_over_target_downgrade() {
+        let platforms = platforms_with(
+            FakePlatform::capped(
+                PlatformId::Netease,
+                Availability::Playable,
+                Quality::High320,
+                false,
+            ),
+            FakePlatform::capped(PlatformId::QQ, Availability::Playable, Quality::Flac, false),
+            FakePlatform::new(
+                PlatformId::Kugou,
+                Availability::Unavailable {
+                    reason: "未配置".into(),
+                },
+            ),
+        );
+        let target = track(PlatformId::Netease, "晴天", "周杰伦", 269);
+        let candidates = vec![track(PlatformId::QQ, "晴天", "周杰伦", 269)];
+
+        let resolution = resolve_playable(&platforms, &target, &candidates, Quality::Flac)
+            .await
+            .expect("应换到无损源");
+
+        assert_eq!(resolution.track.source, PlatformId::QQ);
+        assert_eq!(resolution.switched_from, Some(PlatformId::Netease));
+        assert_eq!(resolution.play_url.quality, Quality::Flac);
+    }
+
+    #[tokio::test]
+    async fn downgrades_to_the_next_available_tier() {
+        let platforms = platforms_with(
+            FakePlatform::capped(
+                PlatformId::Netease,
+                Availability::Playable,
+                Quality::High320,
+                false,
+            ),
+            FakePlatform::capped(
+                PlatformId::QQ,
+                Availability::Playable,
+                Quality::High320,
+                true,
+            ),
+            FakePlatform::new(
+                PlatformId::Kugou,
+                Availability::Unavailable {
+                    reason: "未配置".into(),
+                },
+            ),
+        );
+        let target = track(PlatformId::Netease, "晴天", "周杰伦", 269);
+        let candidates = vec![track(PlatformId::QQ, "晴天", "周杰伦", 269)];
+
+        let resolution = resolve_playable(&platforms, &target, &candidates, Quality::Flac)
+            .await
+            .expect("应降级到 320k");
+
+        assert_eq!(resolution.track.source, PlatformId::Netease);
+        assert_eq!(resolution.play_url.quality, Quality::High320);
     }
 
     #[tokio::test]

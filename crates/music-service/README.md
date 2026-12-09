@@ -59,8 +59,11 @@ pub async fn resolve_playable(
 ```
 
 - 先探测目标；目标完整可播时直接取流；
-- 否则把候选按匹配分降序探测，`Playable` 优先；
-- 全程没有完整源时保留第一个 `Preview` 作为试听兜底；
+- 从请求音质开始逐档向下尝试；同一档位内目标优先，其余候选取匹配分最高的
+  8 个、按分数降序；
+- 平台静默降级时先记为兜底，继续寻找同档位的其他源；全部失败才降档；
+- 全程没有完整源时按目标优先顺序尝试 `Preview` 作为试听兜底；
+- `Unavailable` / `Unauthorized` 继续尝试更低档位，其他错误跳过该平台；
 - `PlaybackResolution` 带 `probes`、`switched_from`、`score`，UI 可自行渲染过程；
 - 本模块只返回数据，不打印终端输出。
 

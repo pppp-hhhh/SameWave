@@ -49,6 +49,8 @@ pub struct Track {
     pub title: String,
     pub artists: Vec<Artist>,
     pub album: Option<String>,
+    /// 平台内专辑 id；缺失时不能按名字猜专辑。
+    pub album_id: Option<String>,
     pub duration_secs: u32,
     pub cover_url: Option<String>,
     pub credits: Credits,
@@ -76,9 +78,19 @@ pub struct Credits {
 ### `Artist`
 
 ```rust
-pub struct Artist { pub name: String }
-impl Artist { pub fn new(name: impl Into<String>) -> Self }
+pub struct Artist {
+    pub name: String,
+    /// 平台内歌手 id；缺失时不能按名字猜歌手。
+    pub artist_id: Option<String>,
+}
+impl Artist {
+    pub fn new(name: impl Into<String>) -> Self;
+    pub fn with_id(name: impl Into<String>, artist_id: Option<String>) -> Self;
+}
 ```
+
+`album_id` / `artist_id` 由三个平台在映射搜索结果时填入，用于桌面端播放条
+载入真实专辑队列与打开歌手页；本地曲目保持 `None`。
 
 ### `Availability`
 
@@ -423,6 +435,12 @@ pub trait Platform: Send + Sync {
         track_id: &str,
         liked: bool,
     ) -> Result<(), PlatformError>;
+    async fn listening_history(&self, limit: usize) -> Result<Vec<Track>, PlatformError>;
+    async fn cloud_tracks(&self, limit: usize) -> Result<Vec<Track>, PlatformError>;
+    async fn followed_artists(
+        &self,
+        page: usize,
+    ) -> Result<(Vec<ArtistItem>, bool), PlatformError>;
     async fn daily_recommendations(&self, limit: usize) -> Result<Vec<Track>, PlatformError>;
     async fn personal_fm(&self, limit: usize) -> Result<Vec<Track>, PlatformError>;
     async fn recommended_playlists(
@@ -480,6 +498,9 @@ pub trait Platform: Send + Sync {
 | `liked_song_ids` | — | `Result<Vec<String>, _>` | “我喜欢的音乐”完整歌曲 id，供 TUI 红心状态使用 |
 | `liked_songs` | `usize`, `usize` | `Result<Vec<Track>, _>` | 按收藏顺序分页读取喜欢列表 |
 | `set_track_liked` | `&str`, `bool` | `Result<(), _>` | 设置/取消单曲红心；需要登录与 CSRF |
+| `listening_history` | `usize` | `Result<Vec<Track>, _>` | 账号听歌历史；未接入的平台明确返回 `NotImplemented` |
+| `cloud_tracks` | `usize` | `Result<Vec<Track>, _>` | 账号云盘曲目；未接入的平台明确返回 `NotImplemented` |
+| `followed_artists` | `usize` | `Result<(Vec<ArtistItem>, bool), _>` | 关注歌手分页；第二个值表示是否还有下一页 |
 | `daily_recommendations` | `usize` | `Result<Vec<Track>, _>` | 账号级每日推荐；未登录返回 `Unauthorized` |
 | `personal_fm` | `usize` | `Result<Vec<Track>, _>` | 私人 FM；未登录返回 `Unauthorized` |
 | `recommended_playlists` | `usize`, `usize` | `Result<Vec<Playlist>, _>` | 首页推荐歌单；`offset` 作用于推荐流游标 |
@@ -491,13 +512,14 @@ pub trait Platform: Send + Sync {
 | `hot_searches` | `usize` | `Result<Vec<String>, _>` | 热搜词 |
 
 `song_detail`、`album_detail`、`artist_detail`、`mv_detail`、`mv_play_url`、
-`lyric`、`comments`、`similar_songs`、歌单读取与推荐/电台/建议方法都有默认实现，
-因此现有平台无需为了新增能力而补空函数。当前网易云网页版实现了账号资料、喜欢列表、
-红心写操作、单曲、专辑、歌手、MV 详情与 MV 取流、歌词、评论、相似歌曲、歌单读写与
-每日推荐；QQ 社区 Web 实现了账号资料、单曲/专辑/歌手详情、歌词、评论读写、相似歌曲、
-歌单读写、红心、榜单、歌单广场与推荐歌单、每日推荐、私人 FM、音乐电台、搜索建议、
-长音频播客、热搜、MV 详情与播放、手机 QQ/微信登录与票据续期；
-酷狗实现了账号资料、歌单读写、专辑/歌手/MV 详情与每日推荐等社区网关能力。
+`lyric`、`comments`、`similar_songs`、歌单读取、听歌历史、云盘、关注歌手与
+推荐/电台/建议方法都有默认实现，因此现有平台无需为了新增能力而补空函数。
+当前网易云网页版实现了账号资料、喜欢列表、红心写操作、单曲、专辑、歌手、MV 详情
+与 MV 取流、歌词、评论、相似歌曲、歌单读写、搜索建议与每日推荐；QQ 社区 Web 实现了账号资料、
+单曲/专辑/歌手详情、歌词、评论读写、相似歌曲、歌单读写、红心、榜单、歌单广场与
+推荐歌单、每日推荐、私人 FM、音乐电台、搜索建议、长音频播客、热搜、MV 详情与播放、
+手机 QQ/微信登录与票据续期；酷狗实现了账号资料、歌单读写、专辑/歌手/MV 详情、
+每日推荐、私人 FM、听歌历史、云盘与关注歌手等社区网关能力。
 酷狗的喜欢列表与红心写操作尚未接入，不会被伪装成空结果。
 
 ### `PlatformCapabilities`
@@ -515,6 +537,9 @@ pub struct PlatformCapabilities {
     pub daily_recommendations: bool,
     pub liked_songs: bool,
     pub liked_write: bool,
+    pub listening_history: bool,
+    pub cloud_tracks: bool,
+    pub followed_artists: bool,
 }
 
 impl PlatformCapabilities {
@@ -523,11 +548,12 @@ impl PlatformCapabilities {
 ```
 
 默认实现全部为 `false`。`read_only_playlists()` 打开歌单搜索与“我的歌单”。
-实际能力：网易云网页版全部为 `true`；酷狗使用完整歌单能力并打开每日推荐，喜欢列表
-仍为 `false`；QQ 在 `read_only_playlists()` 基础上打开 `playlist_square`、
-`toplist`、`playlist_write`、`liked_songs`、`liked_write`、`album_detail`、
-`artist_detail`、`mv_detail` 与 `daily_recommendations`。未声明的能力由 TUI
-在打开前提示，而不是执行后依赖 `NotImplemented`。
+实际能力：网易云网页版除听歌历史、云盘与关注歌手外均为 `true`；酷狗使用完整歌单
+能力并打开每日推荐、听歌历史、云盘与关注歌手，喜欢列表仍为 `false`；QQ 在
+`read_only_playlists()` 基础上打开 `playlist_square`、`toplist`、`playlist_write`、
+`liked_songs`、`liked_write`、`album_detail`、`artist_detail`、`mv_detail` 与
+`daily_recommendations`。未声明的能力由桌面端与 TUI 在打开前提示，而不是执行后
+依赖 `NotImplemented`。
 
 `login_methods` 与 `capabilities` 一样由平台显式声明。CLI 的
 `--list-methods` 和 TUI 的两级登录选择器都读这份表；按 `id` 路由到真实执行器，

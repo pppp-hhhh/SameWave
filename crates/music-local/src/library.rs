@@ -44,6 +44,7 @@ impl LocalTrack {
                 title: metadata.title,
                 artists: metadata.artists.into_iter().map(Artist::new).collect(),
                 album: metadata.album,
+                album_id: None,
                 duration_secs: metadata.duration_secs,
                 cover_url: None,
                 credits: Default::default(),

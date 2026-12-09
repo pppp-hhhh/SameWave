@@ -419,6 +419,7 @@ mod tests {
             title: title.into(),
             artists: vec![Artist::new(artist)],
             album: Some("专辑".into()),
+            album_id: None,
             duration_secs: 200,
             cover_url: None,
             credits: Default::default(),

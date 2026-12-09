@@ -457,6 +457,7 @@ mod tests {
             title: "在线歌曲".into(),
             artists: Vec::new(),
             album: None,
+            album_id: None,
             duration_secs: 1,
             cover_url: None,
             credits: Default::default(),
