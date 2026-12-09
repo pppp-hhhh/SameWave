@@ -1,4 +1,5 @@
 /target
+.dmgvenv
 
 *.rs.bk
 .DS_Store

@@ -114,9 +114,65 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  package-macos:
+    name: Package macOS app
+    runs-on: macos-15
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - name: Check out release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Require beta tag
+        shell: bash
+        run: |
+          case "$RELEASE_TAG" in
+            v*-beta.*) ;;
+            *)
+              echo "只允许发布 v*-beta.* Beta tag，实际为：$RELEASE_TAG" >&2
+              exit 1
+              ;;
+          esac
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: macos-universal-desktop
+
+      - name: Install dmgbuild
+        run: |
+          python3 -m venv .dmgvenv
+          .dmgvenv/bin/pip install --quiet dmgbuild
+          echo "$PWD/.dmgvenv/bin" >> "$GITHUB_PATH"
+
+      - name: Build universal DMG
+        run: |
+          packaging/macos/build-dmg.sh \
+            --version "$RELEASE_TAG" \
+            --arch universal \
+            --output-dir dist/macos
+
+      - name: Upload macOS DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: samewave-macos-dmg
+          path: |
+            dist/macos/*.dmg
+            dist/macos/*.sha256
+          if-no-files-found: error
+          retention-days: 14
+
   release:
     name: Create beta draft
-    needs: build
+    needs: [build, package-macos]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -155,11 +211,13 @@ jobs:
           body: |
             SameWave Beta 预发布构建。
 
-            - 解压后直接运行 `samewave` 启动 TUI，脚本化 CLI 子命令仍然可用。
+            - macOS 桌面端：下载 `SameWave-*.dmg`，拖入 Applications 即可安装。
+            - CLI/TUI：解压后直接运行 `samewave`，脚本化子命令仍然可用。
             - 这是未签名、未公证的预览版本，接口与体验可能继续变化。
             - 仅使用你自己有权访问的账号与内容；不要分发账号凭据或音频直链。
             - macOS Gatekeeper 与 Windows SmartScreen 可能拦截未签名二进制。
             - Linux x86_64 需要 ALSA 运行时；Debian/Ubuntu 可安装 `libasound2`。
             - 下载后请先用 SHA-256 文件校验压缩包。
 
-            资产包含 `samewave` 主程序、README、LICENSE、平台图标和 SHA-256 校验文件。
+            资产包含 macOS Universal DMG、`samewave` CLI、README、LICENSE、
+            平台图标和 SHA-256 校验文件。
