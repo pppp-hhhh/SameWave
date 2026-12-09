@@ -11,4 +11,6 @@ anyhow.workspace = true
 tracing.workspace = true
 rand.workspace = true
 reqwest.workspace = true
+ringbuf.workspace = true
 rodio.workspace = true
+symphonia.workspace = true

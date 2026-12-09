@@ -42,6 +42,13 @@ pub struct PlayQueue {
     current: Option<usize>,
     repeat: RepeatMode,
     shuffle: bool,
+    /// 队列内容修订号；用于让界面缓存曲目快照，避免每次重绘都深拷贝。
+    revision: u64,
+    /// 当前曲目之后连续插入的“下一首播放”数量。
+    ///
+    /// 这些曲目仍然物理存在于 `items` 中，只是插入位置按 FIFO 递增，
+    /// 避免连续点击“下一首播放”时顺序被反转。
+    play_next_count: usize,
 }
 
 impl Default for PlayQueue {
@@ -57,11 +64,26 @@ impl PlayQueue {
             current: None,
             repeat: RepeatMode::Off,
             shuffle: false,
+            revision: 0,
+            play_next_count: 0,
         }
     }
 
     pub fn items(&self) -> &[Track] {
         &self.items
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    fn touch(&mut self) {
+        self.revision = self.revision.wrapping_add(1);
+    }
+
+    /// 队列内容的修订号；每次增删改选都会变化，用于判断是否需要重新持久化。
+    pub fn revision_now(&self) -> u64 {
+        self.revision
     }
 
     pub fn len(&self) -> usize {
@@ -86,10 +108,12 @@ impl PlayQueue {
 
     pub fn set_repeat(&mut self, repeat: RepeatMode) {
         self.repeat = repeat;
+        self.touch();
     }
 
     pub fn cycle_repeat(&mut self) -> RepeatMode {
         self.repeat = self.repeat.next();
+        self.touch();
         self.repeat
     }
 
@@ -99,16 +123,19 @@ impl PlayQueue {
 
     pub fn set_shuffle(&mut self, shuffle: bool) {
         self.shuffle = shuffle;
+        self.touch();
     }
 
     pub fn toggle_shuffle(&mut self) -> bool {
         self.shuffle = !self.shuffle;
+        self.touch();
         self.shuffle
     }
 
     /// 追加到队尾，返回新位置。
     pub fn push(&mut self, track: Track) -> usize {
         self.items.push(track);
+        self.touch();
         let index = self.items.len() - 1;
         if self.current.is_none() {
             self.current = Some(index);
@@ -121,9 +148,33 @@ impl PlayQueue {
         let Some(current) = self.current else {
             return self.push(track);
         };
-        let index = current + 1;
+        let index = (current + 1 + self.play_next_count).min(self.items.len());
         self.items.insert(index, track);
+        self.touch();
+        self.play_next_count += 1;
         index
+    }
+
+    /// 把指定位置的曲目移动到新位置；成功时返回 `true`。
+    ///
+    /// 手动重排会清空“下一首播放”的连续计数，之后再次插队从当前曲目后开始。
+    pub fn move_item(&mut self, from: usize, to: usize) -> bool {
+        if from >= self.items.len() || to >= self.items.len() || from == to {
+            return false;
+        }
+        let track = self.items.remove(from);
+        self.items.insert(to, track);
+        self.touch();
+        if let Some(current) = self.current {
+            self.current = Some(match current {
+                _ if current == from => to,
+                _ if from < current && to >= current => current - 1,
+                _ if from > current && to <= current => current + 1,
+                _ => current,
+            });
+        }
+        self.play_next_count = 0;
+        true
     }
 
     /// 移除指定位置。当前项被移除时自动落到同一位置的下一首。
@@ -131,8 +182,10 @@ impl PlayQueue {
         if index >= self.items.len() {
             return None;
         }
+        let current = self.current;
         let removed = self.items.remove(index);
-        match self.current {
+        self.touch();
+        match current {
             _ if self.items.is_empty() => self.current = None,
             Some(current) if index < current => self.current = Some(current - 1),
             Some(current) if index == current => {
@@ -140,12 +193,26 @@ impl PlayQueue {
             }
             _ => {}
         }
+        match current {
+            Some(current) if index > current && index <= current + self.play_next_count => {
+                self.play_next_count -= 1;
+            }
+            Some(current) if index == current => self.play_next_count = 0,
+            None => self.play_next_count = 0,
+            _ => {}
+        }
+        if let Some(current) = self.current {
+            let available = self.items.len().saturating_sub(current + 1);
+            self.play_next_count = self.play_next_count.min(available);
+        }
         Some(removed)
     }
 
     pub fn clear(&mut self) {
         self.items.clear();
+        self.touch();
         self.current = None;
+        self.play_next_count = 0;
     }
 
     /// 用一组新曲目替换整个队列，并选中第一首。
@@ -154,6 +221,8 @@ impl PlayQueue {
     pub fn replace_all(&mut self, tracks: Vec<Track>) {
         self.items = tracks;
         self.current = (!self.items.is_empty()).then_some(0);
+        self.play_next_count = 0;
+        self.touch();
     }
 
     /// 从持久化会话恢复完整队列；越界的当前项会被丢弃。
@@ -169,6 +238,8 @@ impl PlayQueue {
             current,
             repeat,
             shuffle,
+            revision: 0,
+            play_next_count: 0,
         }
     }
 
@@ -176,6 +247,8 @@ impl PlayQueue {
     pub fn select(&mut self, key: &str) -> Option<usize> {
         let index = self.items.iter().position(|track| track.key() == key)?;
         self.current = Some(index);
+        self.touch();
+        self.play_next_count = 0;
         Some(index)
     }
 
@@ -188,6 +261,7 @@ impl PlayQueue {
             return false;
         };
         *slot = track;
+        self.touch();
         true
     }
 
@@ -215,8 +289,15 @@ impl PlayQueue {
 
     /// 前进到下一首。
     pub fn next(&mut self) -> Option<&Track> {
+        let previous = self.current;
         let index = self.next_index()?;
         self.current = Some(index);
+        self.touch();
+        if previous.is_some_and(|current| index == current + 1) {
+            self.play_next_count = self.play_next_count.saturating_sub(1);
+        } else {
+            self.play_next_count = 0;
+        }
         self.items.get(index)
     }
 
@@ -237,6 +318,8 @@ impl PlayQueue {
     pub fn prev(&mut self) -> Option<&Track> {
         let index = self.prev_index()?;
         self.current = Some(index);
+        self.touch();
+        self.play_next_count = 0;
         self.items.get(index)
     }
 }
@@ -253,6 +336,7 @@ mod tests {
             title: format!("歌曲{id}"),
             artists: vec![Artist::new("测试歌手")],
             album: None,
+            album_id: None,
             duration_secs: 180,
             cover_url: None,
             credits: Default::default(),
@@ -273,6 +357,75 @@ mod tests {
                 .map(|t| t.source_id.as_str())
                 .collect::<Vec<_>>(),
             ["1", "3", "2"]
+        );
+    }
+
+    #[test]
+    fn repeated_insert_next_stays_fifo() {
+        let mut queue = PlayQueue::new();
+        queue.push(track("1"));
+        queue.push(track("4"));
+        queue.insert_next(track("2"));
+        queue.insert_next(track("3"));
+        assert_eq!(
+            queue
+                .items()
+                .iter()
+                .map(|t| t.source_id.as_str())
+                .collect::<Vec<_>>(),
+            ["1", "2", "3", "4"]
+        );
+
+        assert_eq!(queue.next().map(|t| t.source_id.as_str()), Some("2"));
+        queue.insert_next(track("5"));
+        assert_eq!(
+            queue
+                .items()
+                .iter()
+                .map(|t| t.source_id.as_str())
+                .collect::<Vec<_>>(),
+            ["1", "2", "3", "5", "4"]
+        );
+    }
+
+    #[test]
+    fn move_item_keeps_current_on_same_track() {
+        let mut queue = PlayQueue::new();
+        queue.push(track("1"));
+        queue.push(track("2"));
+        queue.push(track("3"));
+        queue.current = Some(1);
+        assert!(queue.move_item(1, 0));
+        assert_eq!(queue.current_index(), Some(0));
+        assert_eq!(queue.current().map(|t| t.source_id.as_str()), Some("2"));
+        assert_eq!(
+            queue
+                .items()
+                .iter()
+                .map(|t| t.source_id.as_str())
+                .collect::<Vec<_>>(),
+            ["2", "1", "3"]
+        );
+        assert!(!queue.move_item(1, 1));
+        assert!(!queue.move_item(9, 0));
+    }
+
+    #[test]
+    fn remove_decrements_pending_next_count() {
+        let mut queue = PlayQueue::new();
+        queue.push(track("1"));
+        queue.push(track("2"));
+        queue.insert_next(track("3"));
+        queue.insert_next(track("4"));
+        queue.remove(1);
+        queue.insert_next(track("5"));
+        assert_eq!(
+            queue
+                .items()
+                .iter()
+                .map(|t| t.source_id.as_str())
+                .collect::<Vec<_>>(),
+            ["1", "4", "5", "2"]
         );
     }
 
@@ -378,5 +531,23 @@ mod tests {
 
         let queue = PlayQueue::restore(vec![track("1")], Some(9), RepeatMode::One, false);
         assert_eq!(queue.current_index(), None);
+    }
+
+    #[test]
+    fn revision_changes_when_queue_changes() {
+        let mut queue = PlayQueue::new();
+        let initial = queue.revision_now();
+        queue.push(track("1"));
+        let after_push = queue.revision_now();
+        assert_ne!(after_push, initial);
+        // 播放模式也要持久化，所以改模式同样算一次变化。
+        queue.set_repeat(RepeatMode::All);
+        let after_repeat = queue.revision_now();
+        assert_ne!(after_repeat, after_push);
+        queue.push(track("2"));
+        queue.select(&track("1").key());
+        let after_second = queue.revision_now();
+        queue.select(&track("2").key());
+        assert_ne!(queue.revision_now(), after_second);
     }
 }
