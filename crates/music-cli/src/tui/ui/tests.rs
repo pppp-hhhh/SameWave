@@ -26,7 +26,7 @@ fn lyric(line_count: usize) -> Lyric {
 #[test]
 fn lyric_window_uses_the_full_available_height() {
     let cursor = LyricCursor::new(lyric(60));
-    let lines = lyric_window(&cursor, Duration::from_secs(30), 28);
+    let lines = lyric_window(&cursor, Duration::from_secs(30), 28, 40);
 
     assert_eq!(lines.len(), 28);
     assert!(lines
@@ -37,53 +37,9 @@ fn lyric_window_uses_the_full_available_height() {
 #[test]
 fn lyric_window_does_not_pad_short_lyrics() {
     let cursor = LyricCursor::new(lyric(4));
-    let lines = lyric_window(&cursor, Duration::ZERO, 28);
+    let lines = lyric_window(&cursor, Duration::ZERO, 28, 40);
 
     assert_eq!(lines.len(), 4);
-}
-
-#[test]
-fn spaced_track_items_keep_one_blank_line_between_songs() {
-    let items = spaced_list_items(vec![
-        ListItem::new(vec![Line::from("Song A"), Line::from("Artist A")]),
-        ListItem::new(vec![Line::from("Song B"), Line::from("Artist B")]),
-    ]);
-
-    assert_eq!(items.len(), 3);
-    assert_eq!(items[0].height(), 2);
-    assert_eq!(items[1].height(), 1);
-    assert_eq!(items[2].height(), 2);
-    assert_eq!(spaced_list_index(0), 0);
-    assert_eq!(spaced_list_index(1), 2);
-}
-
-#[test]
-fn spaced_track_list_renders_the_gap_between_songs() {
-    let list = List::new(spaced_list_items(vec![
-        ListItem::new(vec![Line::from("Song A"), Line::from("Artist A")]),
-        ListItem::new(vec![Line::from("Song B"), Line::from("Artist B")]),
-    ]));
-    let mut state = ListState::default();
-    state.select(Some(0));
-
-    let backend = ratatui::backend::TestBackend::new(30, 6);
-    let mut terminal = ratatui::Terminal::new(backend).expect("创建测试终端");
-    terminal
-        .draw(|frame| frame.render_stateful_widget(list, frame.area(), &mut state))
-        .expect("绘制曲目列表");
-
-    let buffer = terminal.backend().buffer();
-    let row_text = |y: u16| {
-        (0..buffer.area.width)
-            .map(|x| buffer[(x, y)].symbol())
-            .collect::<String>()
-            .trim()
-            .to_string()
-    };
-    assert_eq!(row_text(1), "Artist A");
-    assert_eq!(row_text(2), "");
-    assert_eq!(row_text(3), "Song B");
-    assert_eq!(row_text(4), "Artist B");
 }
 
 #[test]
@@ -153,6 +109,14 @@ fn detail_app(title: &str) -> App {
         track_count: Some(36),
     });
     app
+}
+
+/// 去掉空白后的整屏文本：宽字符在 buffer 里占两格，直接拼接会夹入空格。
+fn collect_compact(terminal: &ratatui::Terminal<ratatui::backend::TestBackend>) -> String {
+    collect_text(terminal)
+        .chars()
+        .filter(|ch| !ch.is_whitespace())
+        .collect()
 }
 
 fn collect_text(terminal: &ratatui::Terminal<ratatui::backend::TestBackend>) -> String {
@@ -246,4 +210,128 @@ fn playlist_track_rows_hide_heart_when_another_platform_is_loaded() {
 
     let text = collect_text(&terminal);
     assert!(!text.contains('♥'), "平台不匹配时不应显示红心：{text}");
+}
+
+#[test]
+fn display_width_and_truncation_count_wide_characters() {
+    assert_eq!(display_width("晴天"), 4);
+    assert_eq!(display_width("abc"), 3);
+    // 8 列放得下 4 个汉字，再多就要留一格给省略号。
+    assert_eq!(truncate_display("晴天故事", 8), "晴天故事");
+    assert_eq!(truncate_display("晴天故事的小黄花", 8), "晴天故…");
+}
+
+#[test]
+fn wrap_line_splits_by_display_width() {
+    let rows = wrap_line(hint_text("晴天故事的小黄花"), 8);
+
+    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().all(|row| row.width() <= 8));
+}
+
+#[test]
+fn help_page_scrolls_to_the_last_section() {
+    let mut app = detail_app("探测");
+    app.show_help = true;
+    app.help_scroll = usize::MAX / 2;
+
+    let backend = ratatui::backend::TestBackend::new(80, 24);
+    let mut terminal = ratatui::Terminal::new(backend).expect("创建测试终端");
+    terminal
+        .draw(|frame| draw(frame, &app))
+        .expect("绘制帮助页");
+
+    let text = collect_compact(&terminal);
+    assert!(
+        text.contains("退出播放器"),
+        "滚到底后应能看到最后的「退出播放器」说明：{text}"
+    );
+}
+
+#[test]
+fn help_page_can_be_scrolled_back_to_the_top() {
+    let mut app = detail_app("探测");
+    app.show_help = true;
+
+    let backend = ratatui::backend::TestBackend::new(80, 24);
+    let mut terminal = ratatui::Terminal::new(backend).expect("创建测试终端");
+    terminal
+        .draw(|frame| draw(frame, &app))
+        .expect("绘制帮助页");
+
+    let text = collect_compact(&terminal);
+    assert!(text.contains("搜索与浏览"), "默认应停在帮助页顶部：{text}");
+}
+
+fn results_app() -> App {
+    let mut app = detail_app("探测");
+    app.playlist_browser = PlaylistBrowser::Hidden;
+    app.focus = Focus::Results;
+    app.status_loading = false;
+    app.order = vec![PlatformId::Netease, PlatformId::Kugou, PlatformId::QQ];
+    for source in [PlatformId::Netease, PlatformId::Kugou, PlatformId::QQ] {
+        app.search_items
+            .push(crate::tui::app::SearchItem::Track(Track {
+                source,
+                source_id: format!("{source:?}-1"),
+                title: "晴天故事的小黄花".into(),
+                artists: vec![music_core::Artist::new("周杰伦")],
+                album: Some("叶惠美".into()),
+                album_id: None,
+                duration_secs: 269,
+                cover_url: None,
+                credits: Default::default(),
+            }));
+    }
+    app
+}
+
+#[test]
+fn narrow_results_fall_back_to_a_single_column() {
+    let app = results_app();
+    let backend = ratatui::backend::TestBackend::new(80, 24);
+    let mut terminal = ratatui::Terminal::new(backend).expect("创建测试终端");
+    terminal
+        .draw(|frame| draw(frame, &app))
+        .expect("绘制搜索结果");
+
+    let text = collect_compact(&terminal);
+    assert!(text.contains("窄屏单列"), "窄终端应提示已退回单列：{text}");
+    assert!(
+        !text.contains("酷狗音乐"),
+        "单列模式不应再画其它平台的列：{text}"
+    );
+    // 单列宽度下歌名应完整可读，而不是只剩两个字。
+    assert!(text.contains("晴天故事的小黄花"), "歌名应完整显示：{text}");
+}
+
+#[test]
+fn wide_results_keep_all_platform_columns() {
+    let app = results_app();
+    let backend = ratatui::backend::TestBackend::new(180, 24);
+    let mut terminal = ratatui::Terminal::new(backend).expect("创建测试终端");
+    terminal
+        .draw(|frame| draw(frame, &app))
+        .expect("绘制搜索结果");
+
+    let text = collect_compact(&terminal);
+    assert!(text.contains("酷狗音乐"), "宽终端应保留三列：{text}");
+    assert!(text.contains("QQ音乐"), "宽终端应保留三列：{text}");
+    assert!(!text.contains("窄屏单列"), "宽终端不需要降级：{text}");
+}
+
+#[test]
+fn short_terminal_still_renders_header_and_main_content() {
+    let mut app = detail_app("探测");
+    app.focus = Focus::Queue;
+
+    let backend = ratatui::backend::TestBackend::new(60, 12);
+    let mut terminal = ratatui::Terminal::new(backend).expect("创建测试终端");
+    terminal
+        .draw(|frame| draw(frame, &app))
+        .expect("矮终端不应绘制失败");
+
+    let text = collect_compact(&terminal);
+    assert!(text.contains("SameWave"), "头部应始终可见：{text}");
+    assert!(text.contains("播放队列"), "主内容区应始终可见：{text}");
 }

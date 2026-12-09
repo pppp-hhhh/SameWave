@@ -2,32 +2,17 @@
 
 use super::*;
 
-pub(super) fn draw_now_playing(frame: &mut Frame, area: Rect, app: &App) {
-    let title = if app.preparing {
-        format!("正在播放  {} 换源中…", spinner(app.tick_count))
-    } else {
-        "正在播放".to_string()
-    };
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(DIM))
-        .title(title);
-
+/// 正在播放面板的内容行；没有播放时返回占位提示。
+fn now_playing_lines(app: &App) -> Vec<Line<'static>> {
     let Some(now) = app.now_playing.as_ref() else {
-        frame.render_widget(
-            Paragraph::new(vec![
-                Line::from(""),
-                Line::from(Span::styled(
-                    "还没有开始播放",
-                    Style::default().fg(Color::Gray),
-                )),
-                hint_text("按 {/} 搜索，{Enter} 播放，{a} 加入队列"),
-            ])
-            .block(block)
-            .alignment(Alignment::Center),
-            area,
-        );
-        return;
+        return vec![
+            Line::from(""),
+            Line::from(Span::styled(
+                "还没有开始播放",
+                Style::default().fg(Color::Gray),
+            )),
+            hint_text("按 {/} 搜索，{Enter} 播放，{a} 加入队列"),
+        ];
     };
 
     let state = app.snapshot.state;
@@ -113,11 +98,49 @@ pub(super) fn draw_now_playing(frame: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(DIM),
         )));
     }
+    lines
+}
 
+/// 正在播放面板需要的高度：按内容换行后的行数 + 边框，且给歌词留出 3 行。
+pub(super) fn now_playing_height(area: Rect, app: &App) -> u16 {
+    let inner_width = usize::from(area.width.saturating_sub(2));
+    let rows: usize = now_playing_lines(app)
+        .into_iter()
+        .map(|line| wrap_line(line, inner_width).len())
+        .sum();
+    let max = area.height.saturating_sub(3).max(4);
+    u16::try_from(rows)
+        .unwrap_or(u16::MAX)
+        .saturating_add(2)
+        .clamp(4, max)
+}
+
+pub(super) fn draw_now_playing(frame: &mut Frame, area: Rect, app: &App) {
+    let title = if app.preparing {
+        format!("正在播放  {} 换源中…", spinner(app.tick_count))
+    } else {
+        "正在播放".to_string()
+    };
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(DIM))
+        .title(title);
+
+    // 先按显示宽度切行，行数和 `now_playing_height` 的计算口径才一致。
+    let inner_width = usize::from(area.width.saturating_sub(2));
+    let rows: Vec<Line<'static>> = now_playing_lines(app)
+        .into_iter()
+        .flat_map(|line| wrap_line(line, inner_width))
+        .collect();
+    let alignment = if app.now_playing.is_some() {
+        Alignment::Left
+    } else {
+        Alignment::Center
+    };
     frame.render_widget(
-        Paragraph::new(Text::from(lines))
+        Paragraph::new(Text::from(rows))
             .block(block)
-            .wrap(Wrap { trim: true }),
+            .alignment(alignment),
         area,
     );
 }
@@ -150,16 +173,18 @@ pub(super) fn draw_lyrics(frame: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(BAD),
         ))],
         LyricsState::Ready(cursor) if cursor.is_empty() => status_lines("该曲暂无歌词"),
-        LyricsState::Ready(cursor) => {
-            lyric_window(cursor, app.snapshot.position, area.height.saturating_sub(2))
-        }
+        LyricsState::Ready(cursor) => lyric_window(
+            cursor,
+            app.snapshot.position,
+            area.height.saturating_sub(2),
+            area.width.saturating_sub(2),
+        ),
     };
 
     frame.render_widget(
         Paragraph::new(Text::from(lines))
             .block(block)
-            .alignment(Alignment::Center)
-            .wrap(Wrap { trim: false }),
+            .alignment(Alignment::Center),
         area,
     );
 }
@@ -168,6 +193,7 @@ pub(super) fn lyric_window(
     cursor: &music_player::lyric_sync::LyricCursor,
     position: Duration,
     height: u16,
+    width: u16,
 ) -> Vec<Line<'static>> {
     let lyric = cursor.lyric();
     let current = cursor.line_index_at(position);
@@ -189,34 +215,59 @@ pub(super) fn lyric_window(
     }
     let end = (start + window_size).min(lyric.lines.len());
 
+    let width = usize::from(width.max(1));
     let mut lines = Vec::new();
+    let mut used = 0usize;
+    // 逐行按显示宽度展开并计数：长歌词或译文换行后仍不能超出可视高度，
+    // 否则底部行会被裁掉。
+    let push = |line: Line<'static>, lines: &mut Vec<Line<'static>>, used: &mut usize| {
+        for row in wrap_line(line, width) {
+            if *used >= available {
+                return;
+            }
+            *used += 1;
+            lines.push(row);
+        }
+    };
     if current.is_none() {
-        lines.push(Line::from(Span::styled(
-            "… 前奏 …",
-            Style::default().fg(DIM),
-        )));
+        push(
+            Line::from(Span::styled("… 前奏 …", Style::default().fg(DIM))),
+            &mut lines,
+            &mut used,
+        );
     }
     for index in start..end {
         let Some(line) = lyric.lines.get(index) else {
             continue;
         };
+        if used >= available {
+            break;
+        }
         let is_current = current == Some(index);
         let style = if is_current {
             Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)
         } else {
             Style::default().fg(Color::Gray)
         };
-        lines.push(Line::from(Span::styled(
-            format!("{}{}", if is_current { "▶ " } else { "" }, line.text),
-            style,
-        )));
+        push(
+            Line::from(Span::styled(
+                format!("{}{}", if is_current { "▶ " } else { "" }, line.text),
+                style,
+            )),
+            &mut lines,
+            &mut used,
+        );
         if is_current {
             if let Some(translated) = lyric.translated.get(index) {
                 if !translated.text.trim().is_empty() {
-                    lines.push(Line::from(Span::styled(
-                        translated.text.clone(),
-                        Style::default().fg(DIM),
-                    )));
+                    push(
+                        Line::from(Span::styled(
+                            translated.text.clone(),
+                            Style::default().fg(DIM),
+                        )),
+                        &mut lines,
+                        &mut used,
+                    );
                 }
             }
         }
@@ -366,27 +417,24 @@ pub(super) fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
         ])
     };
 
-    frame.render_widget(Paragraph::new(vec![hints1, hints2, status]), area);
+    // 矮终端里底部只剩一两行时，优先保住状态行与第二排常用键。
+    let mut footer_lines = Vec::with_capacity(3);
+    if area.height >= 3 {
+        footer_lines.push(hints1);
+    }
+    if area.height >= 2 {
+        footer_lines.push(hints2);
+    }
+    footer_lines.push(status);
+    frame.render_widget(Paragraph::new(footer_lines), area);
 }
 
 pub(super) fn draw_help(frame: &mut Frame, area: Rect, app: &App) {
-    let area = centered_rect(64, 92, area);
+    // 帮助内容远高于一屏；用近乎全屏的面板，既少露底层文字，也少占一屏的滚动。
+    let area = centered_rect(96, 100, area);
     frame.render_widget(Clear, area);
     let playlist_platform = app.playlist_platform.display_name();
     let capabilities = app.capabilities_for(app.playlist_platform);
-    let mut playlist_features = vec!["p 搜索"];
-    if capabilities.my_playlists {
-        playlist_features.push("m 我的");
-    }
-    if capabilities.playlist_square {
-        playlist_features.push("f 广场");
-    }
-    if capabilities.toplist {
-        playlist_features.push("t 榜单");
-    }
-    if capabilities.playlist_write {
-        playlist_features.push("写操作");
-    }
     let mut playlist_keys = Vec::new();
     if capabilities.my_playlists {
         playlist_keys.push("m 我的");
@@ -397,16 +445,13 @@ pub(super) fn draw_help(frame: &mut Frame, area: Rect, app: &App) {
     if capabilities.toplist {
         playlist_keys.push("t 榜单");
     }
-    let playlist_keys = if playlist_keys.is_empty() {
-        "当前无额外歌单入口".to_string()
+    playlist_keys.push(if capabilities.playlist_write {
+        "写操作已接入"
     } else {
-        playlist_keys.join(" / ")
-    };
-    let playlist_hint = format!(
-        "{playlist_platform} · 作用域 {} · {}",
-        app.scope_label(),
-        playlist_features.join(" / ")
-    );
+        "只读"
+    });
+    let playlist_keys = playlist_keys.join(" / ");
+    let playlist_hint = format!("{playlist_platform} · 作用域 {}", app.scope_label(),);
     let lines = vec![
         help_line("搜索与浏览"),
         help_item("/", "统一搜索歌曲 / 专辑 / 歌手；Enter 搜索"),
@@ -455,10 +500,8 @@ pub(super) fn draw_help(frame: &mut Frame, area: Rect, app: &App) {
         help_item("a", "歌单列表直接整单追加；详情中把选中曲目加入队列"),
         help_item("Ctrl+A", "歌单详情中把整张歌单追加到播放队列"),
         help_item("Ctrl+R", "歌单列表/详情中用整张歌单替换播放队列"),
-        help_item(
-            "d / Delete / Tab",
-            "d / Delete 仅用于播放队列；Tab 切换搜索结果与队列",
-        ),
+        help_item("d / Delete", "仅用于播放队列移除选中项"),
+        help_item("Tab", "切换搜索结果与播放队列"),
         help_item("Esc", "详情返回来源列表；再按关闭歌单浏览"),
         help_line("歌单管理"),
         help_item("N / P", "新建公开 / 私密歌单"),
@@ -491,16 +534,34 @@ pub(super) fn draw_help(frame: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(DIM),
         )),
     ];
+    // 先按显示宽度切成最终显示行，行数才是准确的；滚动偏移依赖它。
+    let inner_width = usize::from(area.width.saturating_sub(2));
+    let rows: Vec<Line<'static>> = lines
+        .into_iter()
+        .flat_map(|line| wrap_line(line, inner_width))
+        .collect();
+    let viewport = usize::from(area.height.saturating_sub(2));
+    let max_scroll = rows.len().saturating_sub(viewport);
+    let scroll = app.help_scroll.min(max_scroll);
+    let title = if max_scroll > 0 {
+        format!(
+            "快捷键  第 {}/{} 行 · j/k 滚动  (? 或 Esc 关闭)",
+            scroll + 1,
+            rows.len()
+        )
+    } else {
+        "快捷键  (? 或 Esc 关闭)".to_string()
+    };
     frame.render_widget(
-        Paragraph::new(Text::from(lines))
+        Paragraph::new(Text::from(rows))
             .block(
                 Block::default()
                     .borders(Borders::ALL)
                     .border_style(Style::default().fg(ACCENT))
-                    .title("快捷键  (? 或 Esc 关闭)"),
+                    .title(title),
             )
             .style(Style::default().bg(Color::Black))
-            .wrap(Wrap { trim: true }),
+            .scroll((u16::try_from(scroll).unwrap_or(u16::MAX), 0)),
         area,
     );
 }

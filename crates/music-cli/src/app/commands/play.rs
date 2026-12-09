@@ -119,8 +119,12 @@ pub async fn cmd_play(
     }
 
     // 3) 换源过程
-    if !target_avail.is_playable() {
-        render::note("该源不可用，开始换源...");
+    if resolution.switched_from.is_some() || !target_avail.is_playable() {
+        render::note(if target_avail.is_playable() {
+            "目标源音质不足，按音质优先换源..."
+        } else {
+            "该源不可用，开始换源..."
+        });
         let attempts: Vec<_> = resolution
             .probes
             .iter()
@@ -320,6 +324,7 @@ mod tests {
             title: title.into(),
             artists: vec![Artist::new(artist)],
             album: Some("叶惠美".into()),
+            album_id: None,
             duration_secs,
             cover_url: None,
             credits: Default::default(),

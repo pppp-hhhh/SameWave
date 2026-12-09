@@ -4,7 +4,7 @@ use super::*;
 
 impl App {
     pub(super) fn prepare_playlist_list(&mut self, view: PlaylistBrowser) -> u64 {
-        self.playlist_list_seq += 1;
+        self.playlist_list_seq = self.playlist_list_seq.wrapping_add(1);
         let seq = self.playlist_list_seq;
         self.playlist_detail_seq = self.playlist_detail_seq.wrapping_add(1);
         self.playlist_browser = view;
@@ -379,6 +379,20 @@ impl App {
                     PlaylistAction::Delete { id },
                 );
             }
+            PlaylistPromptKind::RemoveTrack { id, track_id, name } => {
+                if !value.eq_ignore_ascii_case("yes") {
+                    self.log("已取消移除曲目");
+                    return;
+                }
+                self.spawn_playlist_action(
+                    PlaylistMutation::Changed {
+                        playlist_id: id.clone(),
+                    },
+                    format!("已从歌单移除：{name}"),
+                    tx,
+                    PlaylistAction::RemoveTrack { id, track_id },
+                );
+            }
         }
     }
 
@@ -389,7 +403,13 @@ impl App {
         tx: &UnboundedSender<AppEvent>,
         action: PlaylistAction,
     ) {
-        self.playlist_action_seq += 1;
+        // 写操作会真正改动线上歌单：上一次还没落地时不让再发一个，否则前一个回包
+        // 因 seq 失效被丢弃，界面状态就会和平台侧不一致。
+        if self.playlist_action_running {
+            self.log("上一个歌单操作还在提交，请稍候再试");
+            return;
+        }
+        self.playlist_action_seq = self.playlist_action_seq.wrapping_add(1);
         let seq = self.playlist_action_seq;
         self.playlist_action_running = true;
         self.error = None;
@@ -469,6 +489,8 @@ impl App {
 
     pub(super) fn prompt_rename_playlist(&mut self) {
         let Some(detail) = self.selected_playlist.as_ref() else {
+            let hint = self.playlist_detail_missing_hint();
+            self.log(hint);
             return;
         };
         self.open_playlist_prompt(
@@ -481,6 +503,8 @@ impl App {
 
     pub(super) fn prompt_playlist_description(&mut self) {
         let Some(detail) = self.selected_playlist.as_ref() else {
+            let hint = self.playlist_detail_missing_hint();
+            self.log(hint);
             return;
         };
         self.open_playlist_prompt(
@@ -493,6 +517,8 @@ impl App {
 
     pub(super) fn prompt_playlist_tags(&mut self) {
         let Some(detail) = self.selected_playlist.as_ref() else {
+            let hint = self.playlist_detail_missing_hint();
+            self.log(hint);
             return;
         };
         self.open_playlist_prompt(
@@ -505,6 +531,8 @@ impl App {
 
     pub(super) fn prompt_add_playlist_tracks(&mut self) {
         let Some(detail) = self.selected_playlist.as_ref() else {
+            let hint = self.playlist_detail_missing_hint();
+            self.log(hint);
             return;
         };
         self.open_playlist_prompt(
@@ -517,6 +545,8 @@ impl App {
 
     pub(super) fn prompt_delete_playlist(&mut self) {
         let Some(detail) = self.selected_playlist.as_ref() else {
+            let hint = self.playlist_detail_missing_hint();
+            self.log(hint);
             return;
         };
         self.open_playlist_prompt(
@@ -533,6 +563,8 @@ impl App {
             return;
         }
         let Some(detail) = self.selected_playlist.as_ref() else {
+            let hint = self.playlist_detail_missing_hint();
+            self.log(hint);
             return;
         };
         let id = detail.playlist.playlist_id.clone();
@@ -552,29 +584,26 @@ impl App {
         );
     }
 
-    pub(super) fn remove_selected_playlist_track(&mut self, tx: &UnboundedSender<AppEvent>) {
+    /// 从歌单移除曲目：线上删除不可撤销，先弹确认框而不是按一下就提交。
+    pub(super) fn remove_selected_playlist_track(&mut self) {
         if !self.ensure_playlist_write_supported() {
             return;
         }
         let Some(detail) = self.selected_playlist.as_ref() else {
+            self.log("当前没有选中的歌单");
             return;
         };
         let Some(track) = self.playlist_tracks.get(self.playlist_track_index) else {
+            self.log("当前歌单没有选中的曲目");
             return;
         };
-        let playlist_id = detail.playlist.playlist_id.clone();
-        let track_id = track.source_id.clone();
-        let track_name = track.title.clone();
-        self.spawn_playlist_action(
-            PlaylistMutation::Changed {
-                playlist_id: playlist_id.clone(),
+        self.open_playlist_prompt(
+            PlaylistPromptKind::RemoveTrack {
+                id: detail.playlist.playlist_id.clone(),
+                track_id: track.source_id.clone(),
+                name: track.title.clone(),
             },
-            format!("已从歌单移除：{track_name}"),
-            tx,
-            PlaylistAction::RemoveTrack {
-                id: playlist_id,
-                track_id,
-            },
+            String::new(),
         );
     }
 
@@ -794,7 +823,7 @@ impl App {
                 }
                 KeyCode::Char('x') => {
                     if self.can_manage_current_playlist() {
-                        self.remove_selected_playlist_track(tx);
+                        self.remove_selected_playlist_track();
                     } else {
                         self.reject_playlist_edit();
                     }
@@ -903,6 +932,15 @@ impl App {
         false
     }
 
+    /// 详情还没就绪时给一句提示，避免按键按下去毫无反应。
+    fn playlist_detail_missing_hint(&self) -> &'static str {
+        if self.playlist_detail_loading {
+            "歌单详情还在加载，请稍候"
+        } else {
+            "当前没有选中的歌单"
+        }
+    }
+
     pub(super) fn ensure_playlist_write_supported(&mut self) -> bool {
         if self.capabilities_for(self.playlist_platform).playlist_write {
             return true;
@@ -943,6 +981,7 @@ impl App {
 
     pub(super) fn play_selected_playlist_track(&mut self, tx: &UnboundedSender<AppEvent>) {
         let Some(track) = self.playlist_tracks.get(self.playlist_track_index).cloned() else {
+            self.log("当前歌单没有选中的曲目");
             return;
         };
         self.play_track(track, tx);
@@ -950,6 +989,7 @@ impl App {
 
     pub(super) fn add_selected_playlist_track(&mut self) {
         let Some(track) = self.playlist_tracks.get(self.playlist_track_index).cloned() else {
+            self.log("当前歌单没有选中的曲目");
             return;
         };
         let index = self.queue.push(track.clone());

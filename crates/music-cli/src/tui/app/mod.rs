@@ -26,6 +26,8 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio::task::JoinHandle;
 
 const LOGIN_START_WATCHDOG: Duration = Duration::from_secs(25);
+/// 帮助页 PageUp / PageDown 与空格翻页的步长（行）。
+const HELP_PAGE_STEP: usize = 12;
 
 mod catalog;
 mod input;
@@ -38,7 +40,7 @@ mod service;
 mod state;
 mod system;
 
-pub(crate) use input::TextInput;
+pub(crate) use input::{char_width, text_width, TextInput};
 pub(crate) use state::*;
 
 pub(crate) struct App {
@@ -136,6 +138,8 @@ pub(crate) struct App {
     pub error: Option<String>,
     pub search_loading: bool,
     pub show_help: bool,
+    /// 帮助页顶部行偏移；帮助内容可能超过终端高度，需要滚动才能看全。
+    pub help_scroll: usize,
     pub tick_count: u64,
     pub dirty: bool,
     /// 上次播放位置已恢复但尚未重新取流时为 `Some`。
@@ -261,6 +265,7 @@ impl App {
             error: None,
             search_loading: false,
             show_help: false,
+            help_scroll: 0,
             tick_count: 0,
             dirty: true,
             restored_position: None,
@@ -500,10 +505,11 @@ impl App {
             }
             AppEvent::TrackLikeDone {
                 seq,
+                platform,
                 track_id,
                 liked,
                 result,
-            } => self.on_track_like_done(seq, track_id, liked, result),
+            } => self.on_track_like_done(seq, platform, track_id, liked, result),
             AppEvent::LikedIdsDone { platform, result } => self.on_liked_ids_done(platform, result),
             AppEvent::StatusDone(statuses) => {
                 self.status_loading = false;
@@ -601,11 +607,6 @@ impl App {
             || self.catalog_detail_loading
             || self.mv_playing
             || self.preparing
-            || self.mode == Mode::SearchInput
-            || self.mode == Mode::CatalogSearchInput
-            || self.mode == Mode::PlaylistSearchInput
-            || self.mode == Mode::PlaylistManageInput
-            || self.mode == Mode::LocalSearchInput
             || matches!(self.login, LoginState::Starting { .. })
             || matches!(
                 self.snapshot.state,
@@ -627,9 +628,31 @@ impl App {
             return;
         }
         if self.show_help {
-            if matches!(key.code, KeyCode::Esc | KeyCode::Char('?')) {
-                self.show_help = false;
+            match key.code {
+                KeyCode::Esc | KeyCode::Char('?') => self.show_help = false,
+                KeyCode::Char('j') | KeyCode::Down => {
+                    self.help_scroll = self.help_scroll.saturating_add(1);
+                }
+                KeyCode::Char('k') | KeyCode::Up => {
+                    self.help_scroll = self.help_scroll.saturating_sub(1);
+                }
+                KeyCode::PageDown | KeyCode::Char(' ') | KeyCode::Char('f') => {
+                    self.help_scroll = self.help_scroll.saturating_add(HELP_PAGE_STEP);
+                }
+                KeyCode::PageUp | KeyCode::Char('b') => {
+                    self.help_scroll = self.help_scroll.saturating_sub(HELP_PAGE_STEP);
+                }
+                KeyCode::Home | KeyCode::Char('g') => self.help_scroll = 0,
+                // 末端在绘制时按实际视口高度夹紧，这里给一个足够大的值即可。
+                KeyCode::End | KeyCode::Char('G') => self.help_scroll = usize::MAX / 2,
+                _ => {}
             }
+            return;
+        }
+        // 目录选择器是模态弹窗：只接受自身按键，避免 q 直接退出、Tab 切走焦点后
+        // 弹窗仍然显示却完全失灵。
+        if self.local_browser == LocalBrowser::DirectoryPicker {
+            self.handle_local_directory_key(key, tx);
             return;
         }
         match self.mode {
@@ -643,10 +666,6 @@ impl App {
     }
 
     fn handle_normal_key(&mut self, key: KeyEvent, tx: &UnboundedSender<AppEvent>) {
-        if self.show_help && matches!(key.code, KeyCode::Esc | KeyCode::Char('?')) {
-            self.show_help = false;
-            return;
-        }
         if matches!(key.code, KeyCode::Char('c')) {
             self.cycle_platform_scope(tx);
             return;
@@ -685,7 +704,10 @@ impl App {
         }
         match key.code {
             KeyCode::Char('q') => self.should_quit = true,
-            KeyCode::Char('?') => self.show_help = !self.show_help,
+            KeyCode::Char('?') => {
+                self.show_help = !self.show_help;
+                self.help_scroll = 0;
+            }
             KeyCode::Esc => {
                 self.show_help = false;
                 self.error = None;

@@ -31,7 +31,8 @@ pub(super) fn draw_catalog_search_box(frame: &mut Frame, area: Rect, app: &App) 
     };
     let line = if editing {
         Line::from(Span::styled(
-            app.catalog_input.display(),
+            app.catalog_input
+                .display_windowed(usize::from(area.width.saturating_sub(2))),
             Style::default().fg(Color::White),
         ))
     } else if app.catalog_loading || app.catalog_detail_loading {
@@ -470,8 +471,6 @@ pub(super) fn draw_catalog_tracks(frame: &mut Frame, area: Rect, app: &App) {
             ListItem::new(vec![first, second])
         })
         .collect();
-    let items = spaced_list_items(items);
-
     let list = List::new(items)
         .block(block)
         .highlight_style(
@@ -482,9 +481,9 @@ pub(super) fn draw_catalog_tracks(frame: &mut Frame, area: Rect, app: &App) {
         )
         .highlight_symbol("▶ ");
     let mut state = ListState::default();
-    state.select(Some(spaced_list_index(
+    state.select(Some(
         app.catalog_track_index.min(app.catalog_tracks.len() - 1),
-    )));
+    ));
     frame.render_stateful_widget(list, area, &mut state);
 }
 

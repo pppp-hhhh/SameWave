@@ -465,7 +465,7 @@ impl App {
         }
     }
 
-    fn handle_local_directory_key(
+    pub(super) fn handle_local_directory_key(
         &mut self,
         key: KeyEvent,
         tx: &UnboundedSender<AppEvent>,
@@ -600,8 +600,10 @@ impl App {
                         platform.daily_recommendations(30),
                         platform.liked_song_ids(),
                     );
+                    // 红心名单取不到时传 None：界面据此显示「未知」，
+                    // 而不是把满屏曲目标成未红心。
                     daily
-                        .map(|tracks| (tracks, liked.unwrap_or_default()))
+                        .map(|tracks| (tracks, liked.ok()))
                         .map_err(|error| format!("{platform_label}每日推荐失败: {error}"))
                 }
                 TrackBrowser::Liked => platform
@@ -609,10 +611,10 @@ impl App {
                     .await
                     .map(|tracks| {
                         let ids = tracks.iter().map(|track| track.source_id.clone()).collect();
-                        (tracks, ids)
+                        (tracks, Some(ids))
                     })
                     .map_err(|error| format!("{platform_label}喜欢列表失败: {error}")),
-                TrackBrowser::Hidden => Ok((Vec::new(), Vec::new())),
+                TrackBrowser::Hidden => Ok((Vec::new(), Some(Vec::new()))),
             };
             let _ = tx.send(AppEvent::TrackListDone { seq, view, result });
         });
@@ -622,7 +624,7 @@ impl App {
         &mut self,
         seq: u64,
         view: TrackBrowser,
-        result: Result<(Vec<Track>, Vec<String>), String>,
+        result: Result<(Vec<Track>, Option<Vec<String>>), String>,
     ) {
         if seq != self.track_list_seq {
             return;
@@ -631,8 +633,18 @@ impl App {
         self.track_browser = view;
         match result {
             Ok((tracks, liked_ids)) => {
-                self.track_liked_ids = liked_ids.into_iter().collect();
-                self.track_liked_platform = Some(self.playlist_platform);
+                match liked_ids {
+                    Some(ids) => {
+                        self.track_liked_ids = ids.into_iter().collect();
+                        self.track_liked_platform = Some(self.playlist_platform);
+                    }
+                    None => {
+                        // 名单未知：清空标记，让界面不显示红心，避免误导。
+                        self.track_liked_ids.clear();
+                        self.track_liked_platform = None;
+                        self.log("红心状态读取失败；本页暂不显示红心标记");
+                    }
+                }
                 self.track_index = 0;
                 if tracks.is_empty() {
                     self.error = Some(format!("{}为空", track_view_label(view)));
@@ -790,6 +802,7 @@ impl App {
             };
             let _ = tx.send(AppEvent::TrackLikeDone {
                 seq,
+                platform: platform_id,
                 track_id,
                 liked,
                 result,
@@ -800,6 +813,7 @@ impl App {
     pub(super) fn on_track_like_done(
         &mut self,
         seq: u64,
+        platform: PlatformId,
         track_id: String,
         liked: bool,
         result: Result<(), String>,
@@ -810,11 +824,18 @@ impl App {
         self.track_like_running = false;
         match result {
             Ok(()) => {
+                // 红心 id 只对同一平台的名单有意义。名单属于别的平台时不能往集合里
+                // 插/删这个 id，否则会污染集合、把别家同名 id 误判成本曲红心。
+                if self.track_liked_platform == Some(platform) {
+                    if liked {
+                        self.track_liked_ids.insert(track_id.clone());
+                    } else {
+                        self.track_liked_ids.remove(&track_id);
+                    }
+                }
                 if liked {
-                    self.track_liked_ids.insert(track_id.clone());
                     self.log(format!("已为歌曲 {track_id} 点红心"));
                 } else {
-                    self.track_liked_ids.remove(&track_id);
                     self.log(format!("已取消歌曲 {track_id} 的红心"));
                     if self.track_browser == TrackBrowser::Liked {
                         self.track_list.retain(|track| track.source_id != track_id);
@@ -838,14 +859,6 @@ impl App {
     ) -> bool {
         if self.focus == Focus::Queue || self.track_browser == TrackBrowser::Hidden {
             return false;
-        }
-        if matches!(key.code, KeyCode::Char('y')) {
-            self.load_track_view(TrackBrowser::Daily, tx);
-            return true;
-        }
-        if matches!(key.code, KeyCode::Char('H')) {
-            self.load_track_view(TrackBrowser::Liked, tx);
-            return true;
         }
         match key.code {
             KeyCode::Esc => {

@@ -1,13 +1,13 @@
 //! 搜索结果与播放队列。
 
-use super::catalog::truncate_chars;
 use super::*;
 
 pub(super) fn draw_search_box(frame: &mut Frame, area: Rect, app: &App) {
     let editing = app.mode == Mode::SearchInput;
     let line = if editing {
         Line::from(Span::styled(
-            app.input.display(),
+            app.input
+                .display_windowed(usize::from(area.width.saturating_sub(2))),
             Style::default().fg(Color::White),
         ))
     } else if app.search_loading {
@@ -39,6 +39,9 @@ pub(super) fn draw_search_box(frame: &mut Frame, area: Rect, app: &App) {
     frame.render_widget(Paragraph::new(line).block(block), area);
 }
 
+/// 多列结果里每列低于这个宽度就退回单列：再窄下去标题只能显示两三个汉字。
+const MIN_COLUMN_WIDTH: u16 = 22;
+
 pub(super) fn draw_results(frame: &mut Frame, area: Rect, app: &App) {
     let columns = app.result_columns();
     if columns.is_empty() {
@@ -53,13 +56,28 @@ pub(super) fn draw_results(frame: &mut Frame, area: Rect, app: &App) {
         return;
     }
 
+    let chunks = Layout::vertical([Constraint::Length(1), Constraint::Min(3)]).split(area);
+    // 窄终端下三列并排会把每列压到十几个字符，歌名基本无法辨认；
+    // 此时只画当前活动列，用 [ ] 切换平台。
+    let single_column =
+        columns.len() > 1 && (chunks[1].width / columns.len() as u16) < MIN_COLUMN_WIDTH;
+    let visible: Vec<PlatformId> = if single_column {
+        app.active_result_platform().into_iter().collect()
+    } else {
+        columns.clone()
+    };
+
     let spinner_text = if app.search_loading {
         format!("  {} 搜索中…", spinner(app.tick_count))
     } else {
         String::new()
     };
-    let column_hint = if app.platform_scope.is_none() && columns.len() > 1 {
-        " · [ ] 切列"
+    let column_hint = if columns.len() > 1 {
+        if single_column {
+            " · 窄屏单列 · [ ] 换平台"
+        } else {
+            " · [ ] 切列"
+        }
     } else {
         ""
     };
@@ -68,7 +86,6 @@ pub(super) fn draw_results(frame: &mut Frame, area: Rect, app: &App) {
         app.search_items.len(),
         app.scope_label()
     );
-    let chunks = Layout::vertical([Constraint::Length(1), Constraint::Min(3)]).split(area);
     frame.render_widget(
         Paragraph::new(Line::from(Span::styled(
             title,
@@ -83,13 +100,13 @@ pub(super) fn draw_results(frame: &mut Frame, area: Rect, app: &App) {
         chunks[0],
     );
 
-    let constraints = (0..columns.len())
-        .map(|_| Constraint::Ratio(1, columns.len() as u32))
+    let constraints = (0..visible.len())
+        .map(|_| Constraint::Ratio(1, visible.len() as u32))
         .collect::<Vec<_>>();
     let areas = Layout::horizontal(constraints).split(chunks[1]);
     let active = app.active_result_platform();
 
-    for (column_index, id) in columns.iter().copied().enumerate() {
+    for (column_index, id) in visible.iter().copied().enumerate() {
         let column_area = areas[column_index];
         let count = app.result_count_for_platform(id);
         let is_active = app.focus == Focus::Results && active == Some(id);
@@ -105,6 +122,10 @@ pub(super) fn draw_results(frame: &mut Frame, area: Rect, app: &App) {
                     .fg(platform_color(id))
                     .add_modifier(Modifier::BOLD),
             ));
+        // 每行固定开销：序号 3 + 播放标记 2 + 类别 2 + 时长 5。
+        let inner_width = usize::from(column_area.width.saturating_sub(2));
+        let title_budget = inner_width.saturating_sub(12).max(4);
+        let subtitle_budget = inner_width.saturating_sub(3).max(4);
 
         if count == 0 {
             let hint = if app.search_loading && in_scope {
@@ -156,7 +177,7 @@ pub(super) fn draw_results(frame: &mut Frame, area: Rect, app: &App) {
                             .add_modifier(Modifier::BOLD),
                     ),
                     Span::styled(
-                        truncate_chars(item.title(), 11),
+                        truncate_display(item.title(), title_budget),
                         Style::default()
                             .fg(Color::White)
                             .add_modifier(Modifier::BOLD),
@@ -166,7 +187,7 @@ pub(super) fn draw_results(frame: &mut Frame, area: Rect, app: &App) {
                 let second = Line::from(vec![
                     Span::raw("   "),
                     Span::styled(
-                        truncate_chars(&item.subtitle(), 18),
+                        truncate_display(&item.subtitle(), subtitle_budget),
                         Style::default().fg(Color::Gray),
                     ),
                 ]);

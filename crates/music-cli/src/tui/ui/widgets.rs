@@ -26,24 +26,6 @@ pub(super) fn status_lines(text: &str) -> Vec<Line<'static>> {
     ]
 }
 
-/// 在两行曲目条目之间插入一条空白行；空白行作为独立列表项，不参与选中高亮。
-pub(super) fn spaced_list_items(items: Vec<ListItem<'static>>) -> Vec<ListItem<'static>> {
-    let len = items.len();
-    let mut spaced = Vec::with_capacity(len.saturating_mul(2).saturating_sub(1));
-    for (index, item) in items.into_iter().enumerate() {
-        spaced.push(item);
-        if index + 1 < len {
-            spaced.push(ListItem::new(Line::from("")));
-        }
-    }
-    spaced
-}
-
-/// 把曲目下标映射到带空白间隔的列表项下标。
-pub(super) const fn spaced_list_index(index: usize) -> usize {
-    index.saturating_mul(2)
-}
-
 pub(super) fn help_line(text: &str) -> Line<'static> {
     Line::from(Span::styled(
         text.to_string(),
@@ -156,25 +138,6 @@ pub(super) fn mode_text(app: &App) -> String {
         .join(" · ")
 }
 
-pub(super) fn playlist_view_label(view: PlaylistBrowser) -> &'static str {
-    match view {
-        PlaylistBrowser::Search => "歌单搜索",
-        PlaylistBrowser::Mine => "我的歌单",
-        PlaylistBrowser::Square => "歌单广场",
-        PlaylistBrowser::Toplist => "官方榜单",
-        PlaylistBrowser::Detail => "歌单详情",
-        PlaylistBrowser::Hidden => "歌单",
-    }
-}
-
-pub(super) fn track_view_label(view: TrackBrowser) -> &'static str {
-    match view {
-        TrackBrowser::Daily => "每日推荐",
-        TrackBrowser::Liked => "我喜欢的音乐",
-        TrackBrowser::Hidden => "账号曲目",
-    }
-}
-
 pub(super) fn short_platform(id: PlatformId) -> &'static str {
     match id {
         PlatformId::Netease => "网易云",
@@ -197,6 +160,69 @@ pub(super) fn spinner(tick: u64) -> &'static str {
     SPINNER[(tick as usize / 2) % SPINNER.len()]
 }
 
+/// 单个字符在终端中的显示宽度：CJK 汉字、假名、全角符号与 emoji 占 2 列。
+///
+/// 实现与 `TextInput` 的光标定位共用同一份宽度判定，避免两处口径漂移。
+pub(super) use crate::tui::app::{char_width as char_display_width, text_width as display_width};
+// 视图标签与字节格式化只保留 app 层一份，避免同一句文案两处维护。
+pub(super) use crate::tui::app::{format_bytes, playlist_view_label, track_view_label};
+
+/// 按显示宽度截断；超宽时留一格放省略号，避免裁在半个汉字上。
+pub(super) fn truncate_display(text: &str, max: usize) -> String {
+    if display_width(text) <= max {
+        return text.to_string();
+    }
+    let budget = max.saturating_sub(1);
+    let mut out = String::new();
+    let mut used = 0usize;
+    for ch in text.chars() {
+        let width = char_display_width(ch);
+        if used + width > budget {
+            break;
+        }
+        out.push(ch);
+        used += width;
+    }
+    out.push('…');
+    out
+}
+
+/// 把一行按显示宽度硬切成多行，保留每个 span 的样式。
+///
+/// 帮助页需要精确的行数才能做滚动，因此先把内容切成最终显示行，
+/// 再交给 `Paragraph` 渲染（不再依赖它自己的 `wrap`）。
+pub(super) fn wrap_line(line: Line<'static>, width: usize) -> Vec<Line<'static>> {
+    if width == 0 {
+        return vec![line];
+    }
+    let mut rows: Vec<Vec<Span<'static>>> = vec![Vec::new()];
+    let mut column = 0usize;
+    for span in line.spans {
+        let style = span.style;
+        let mut chunk = String::new();
+        for ch in span.content.chars() {
+            let char_width = char_display_width(ch);
+            if column > 0 && column + char_width > width {
+                if !chunk.is_empty() {
+                    rows.last_mut()
+                        .expect("至少存在一行")
+                        .push(Span::styled(std::mem::take(&mut chunk), style));
+                }
+                rows.push(Vec::new());
+                column = 0;
+            }
+            chunk.push(ch);
+            column += char_width;
+        }
+        if !chunk.is_empty() {
+            rows.last_mut()
+                .expect("至少存在一行")
+                .push(Span::styled(chunk, style));
+        }
+    }
+    rows.into_iter().map(Line::from).collect()
+}
+
 pub(super) fn format_duration(duration: Duration) -> String {
     let seconds = duration.as_secs();
     format!("{:02}:{:02}", seconds / 60, seconds % 60)
@@ -211,16 +237,6 @@ pub(super) fn compact_count(count: u64) -> String {
         format!("{:.1}万", count as f64 / 10_000.0)
     } else {
         count.to_string()
-    }
-}
-
-pub(super) fn format_bytes(bytes: u64) -> String {
-    if bytes >= 1024 * 1024 {
-        format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
-    } else if bytes >= 1024 {
-        format!("{:.1} KB", bytes as f64 / 1024.0)
-    } else {
-        format!("{bytes} B")
     }
 }
 

@@ -16,6 +16,36 @@ pub(super) fn format_duration_secs(seconds: u32) -> String {
     format!("{:02}:{:02}", seconds / 60, seconds % 60)
 }
 
+pub(crate) fn playlist_view_label(view: PlaylistBrowser) -> &'static str {
+    match view {
+        PlaylistBrowser::Search => "歌单搜索",
+        PlaylistBrowser::Mine => "我的歌单",
+        PlaylistBrowser::Square => "歌单广场",
+        PlaylistBrowser::Toplist => "官方榜单",
+        PlaylistBrowser::Detail => "歌单详情",
+        PlaylistBrowser::Hidden => "歌单",
+    }
+}
+
+pub(crate) fn track_view_label(view: TrackBrowser) -> &'static str {
+    match view {
+        TrackBrowser::Daily => "每日推荐",
+        TrackBrowser::Liked => "我喜欢的音乐",
+        TrackBrowser::Hidden => "账号曲目",
+    }
+}
+
+pub(crate) fn format_bytes(bytes: u64) -> String {
+    const MB: f64 = 1024.0 * 1024.0;
+    if bytes >= 1024 * 1024 {
+        format!("{:.1} MB", bytes as f64 / MB)
+    } else if bytes >= 1024 {
+        format!("{:.1} KB", bytes as f64 / 1024.0)
+    } else {
+        format!("{bytes} B")
+    }
+}
+
 /// 后台任务回传的事件。
 pub(crate) enum AppEvent {
     Key(KeyEvent),
@@ -61,10 +91,14 @@ pub(crate) enum AppEvent {
     TrackListDone {
         seq: u64,
         view: TrackBrowser,
-        result: Result<(Vec<Track>, Vec<String>), String>,
+        /// 曲目，以及红心 id 名单；`None` 表示名单没能取到，界面应显示为「未知」
+        /// 而不是「全部未红心」。
+        result: Result<(Vec<Track>, Option<Vec<String>>), String>,
     },
     TrackLikeDone {
         seq: u64,
+        /// 曲目所属平台；红心 id 只对该平台的名单有意义。
+        platform: PlatformId,
         track_id: String,
         liked: bool,
         result: Result<(), String>,
@@ -450,12 +484,31 @@ pub(crate) enum PlaylistAction {
 /// 歌单管理弹窗的输入类型。
 #[derive(Debug, Clone)]
 pub(crate) enum PlaylistPromptKind {
-    Create { private: bool },
-    Rename { id: String },
-    Description { id: String },
-    Tags { id: String },
-    AddTracks { id: String },
-    Delete { id: String, title: String },
+    Create {
+        private: bool,
+    },
+    Rename {
+        id: String,
+    },
+    Description {
+        id: String,
+    },
+    Tags {
+        id: String,
+    },
+    AddTracks {
+        id: String,
+    },
+    Delete {
+        id: String,
+        title: String,
+    },
+    /// 从歌单移除单曲：线上删除不可撤销，与删除整张歌单一样要求确认。
+    RemoveTrack {
+        id: String,
+        track_id: String,
+        name: String,
+    },
 }
 
 impl PlaylistPromptKind {
@@ -468,6 +521,7 @@ impl PlaylistPromptKind {
             Self::Tags { .. } => "修改歌单标签".into(),
             Self::AddTracks { .. } => "添加歌曲到歌单".into(),
             Self::Delete { title, .. } => format!("删除歌单「{title}」"),
+            Self::RemoveTrack { name, .. } => format!("从歌单移除「{name}」"),
         }
     }
 
@@ -479,6 +533,7 @@ impl PlaylistPromptKind {
             Self::Tags { .. } => "输入标签，用逗号分隔，留空表示清空",
             Self::AddTracks { .. } => "输入歌曲 id，用逗号或空格分隔",
             Self::Delete { .. } => "输入 yes 确认删除，其他内容取消",
+            Self::RemoveTrack { .. } => "输入 yes 确认移除，其他内容取消",
         }
     }
 }

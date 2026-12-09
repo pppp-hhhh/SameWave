@@ -264,16 +264,22 @@ pub(super) fn draw_login(frame: &mut Frame, area: Rect, app: &App) {
             for (position, field) in form.fields.iter().enumerate() {
                 let selected = position == form.focus;
                 let marker = if selected { "▶ " } else { "  " };
+                // 表单框内的可用列数：减去边框与「▶ 标签: 」前缀，留一格余量。
+                let prefix = 2 + display_width(&field.label) + 2;
+                let budget = usize::from(modal.width.saturating_sub(2))
+                    .saturating_sub(prefix)
+                    .saturating_sub(1)
+                    .max(4);
                 let value = if field.secret {
                     if selected {
                         field.value.display_masked('●')
                     } else {
-                        "●".repeat(field.value.chars().count())
+                        "●".repeat(field.value.chars().count().min(budget))
                     }
                 } else if selected {
-                    field.value.display()
+                    field.value.display_windowed(budget)
                 } else {
-                    field.value.as_str().to_string()
+                    truncate_display(field.value.as_str(), budget)
                 };
                 lines.push(Line::from(Span::styled(
                     format!("{marker}{}: {value}", field.label),

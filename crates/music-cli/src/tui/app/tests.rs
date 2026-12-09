@@ -2654,3 +2654,142 @@ fn network_login_failure_is_not_expiration() {
     assert!(!failure.expired);
     assert!(failure.message.contains("连接超时"));
 }
+
+#[test]
+fn directory_picker_swallows_global_shortcuts() {
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
+    app.focus = Focus::Results;
+    app.local_browser = LocalBrowser::DirectoryPicker;
+    app.local_directory = Some(LocalDirectoryPicker {
+        path: std::path::PathBuf::from("/tmp"),
+        entries: vec![
+            std::path::PathBuf::from("/tmp/a"),
+            std::path::PathBuf::from("/tmp/b"),
+        ],
+        index: 0,
+    });
+
+    // q 不能把整个程序关掉。
+    app.handle_key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE), &tx);
+    assert!(!app.should_quit(), "目录选择器打开时 q 不应退出程序");
+
+    // Tab 不能把焦点切走，否则弹窗还在画、按键却全部失效。
+    app.handle_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE), &tx);
+    assert_eq!(app.focus, Focus::Results, "弹窗打开时 Tab 不应切换焦点");
+    assert_eq!(app.local_browser, LocalBrowser::DirectoryPicker);
+
+    // 弹窗自身的按键必须继续可用。
+    app.handle_key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE), &tx);
+    assert_eq!(
+        app.local_directory.as_ref().map(|picker| picker.index),
+        Some(1)
+    );
+
+    // ? 不能把帮助页叠在弹窗上面。
+    app.handle_key(KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE), &tx);
+    assert!(!app.show_help, "弹窗打开时不应弹出帮助页");
+}
+
+#[test]
+fn like_result_does_not_pollute_another_platforms_liked_ids() {
+    let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
+    app.track_liked_platform = Some(PlatformId::QQ);
+    app.track_liked_ids.insert("qq-1".into());
+    app.track_like_seq = 11;
+    app.track_like_running = true;
+
+    // 名单属于 QQ，网易云曲目的回包不能塞进这份名单。
+    app.on_track_like_done(11, PlatformId::Netease, "ne-2".into(), true, Ok(()));
+    assert_eq!(app.track_liked_ids.len(), 1);
+    assert!(!app.track_liked_ids.contains("ne-2"));
+    assert!(!app.track_like_running);
+
+    // 平台一致时才更新集合。
+    app.track_liked_platform = Some(PlatformId::Netease);
+    app.track_like_seq = 12;
+    app.on_track_like_done(12, PlatformId::Netease, "ne-3".into(), true, Ok(()));
+    assert!(app.track_liked_ids.contains("ne-3"));
+}
+
+#[test]
+fn playlist_write_rejects_a_second_action_while_one_is_running() {
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
+    app.playlist_action_running = true;
+    let before = app.playlist_action_seq;
+
+    app.spawn_playlist_action(
+        PlaylistMutation::Created,
+        "歌单已创建",
+        &tx,
+        PlaylistAction::Create {
+            name: "新歌单".into(),
+            private: false,
+        },
+    );
+
+    assert_eq!(app.playlist_action_seq, before, "进行中不应再发出写请求");
+    assert_eq!(
+        app.logs.last().map(String::as_str),
+        Some("上一个歌单操作还在提交，请稍候再试")
+    );
+}
+
+#[test]
+fn removing_a_playlist_track_requires_confirmation() {
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
+    app.focus = Focus::Results;
+    app.playlist_browser = PlaylistBrowser::Detail;
+    app.playlist_origin = PlaylistBrowser::Mine;
+    app.selected_playlist = Some(PlaylistDetail {
+        playlist: test_playlist("42", "我的歌单"),
+        description: None,
+        tags: Vec::new(),
+        subscribed: false,
+        is_private: false,
+        creator_id: None,
+        play_count: None,
+        track_ids: Vec::new(),
+        tracks: Vec::new(),
+    });
+    app.playlist_tracks = vec![test_track(PlatformId::Netease, "ne-1")];
+    app.playlist_track_index = 0;
+    let before = app.playlist_action_seq;
+
+    app.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE), &tx);
+
+    assert_eq!(app.mode, Mode::PlaylistManageInput);
+    assert!(matches!(
+        app.playlist_prompt,
+        Some(PlaylistPromptKind::RemoveTrack { .. })
+    ));
+    assert_eq!(app.playlist_action_seq, before, "确认前不能提交线上删除");
+
+    // 非 yes 视为取消。
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), &tx);
+    assert_eq!(app.mode, Mode::Normal);
+    assert_eq!(app.playlist_action_seq, before);
+}
+
+#[test]
+fn daily_track_list_without_liked_ids_leaves_hearts_unknown() {
+    let mut app = App::new(test_platforms(), AudioPlayer::new(), test_options());
+    app.track_liked_platform = Some(PlatformId::Netease);
+    app.track_liked_ids.insert("ne-1".into());
+    app.track_list_seq = 5;
+    app.track_list_loading = true;
+
+    app.on_track_list_done(
+        5,
+        TrackBrowser::Daily,
+        Ok((vec![test_track(PlatformId::Netease, "ne-1")], None)),
+    );
+
+    // 名单取不到时应表现为「未知」：不保留旧名单，也不冒充「全部未红心」。
+    assert_eq!(app.track_liked_platform, None);
+    assert!(app.track_liked_ids.is_empty());
+    assert_eq!(app.track_list.len(), 1);
+    assert!(!app.track_list_loading);
+}

@@ -18,17 +18,6 @@ pub(super) fn default_mv_quality_index(detail: &MvDetail) -> usize {
         .unwrap_or(0)
 }
 
-pub(super) fn format_bytes(bytes: u64) -> String {
-    const MB: f64 = 1024.0 * 1024.0;
-    if bytes >= 1024 * 1024 {
-        format!("{:.1} MB", bytes as f64 / MB)
-    } else if bytes >= 1024 {
-        format!("{:.1} KB", bytes as f64 / 1024.0)
-    } else {
-        format!("{bytes} B")
-    }
-}
-
 pub(super) fn platform_open_media(url: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let mut command = Command::new("open");
@@ -51,25 +40,6 @@ pub(super) fn platform_open_media(url: &str) -> Result<(), String> {
         .spawn()
         .map(|_| ())
         .map_err(|error| format!("无法调起系统播放器: {error}"))
-}
-
-pub(super) fn playlist_view_label(view: PlaylistBrowser) -> &'static str {
-    match view {
-        PlaylistBrowser::Search => "歌单搜索",
-        PlaylistBrowser::Mine => "我的歌单",
-        PlaylistBrowser::Square => "歌单广场",
-        PlaylistBrowser::Toplist => "官方榜单",
-        PlaylistBrowser::Detail => "歌单详情",
-        PlaylistBrowser::Hidden => "歌单",
-    }
-}
-
-pub(super) fn track_view_label(view: TrackBrowser) -> &'static str {
-    match view {
-        TrackBrowser::Daily => "每日推荐",
-        TrackBrowser::Liked => "我喜欢的音乐",
-        TrackBrowser::Hidden => "账号曲目",
-    }
 }
 
 pub(super) async fn run_playlist_action(

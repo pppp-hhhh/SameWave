@@ -7,10 +7,10 @@ use crate::app::platforms_for;
 use anyhow::Result;
 use app::{App, AppEvent};
 use crossterm::event::{self, Event, KeyEventKind};
-use crossterm::execute;
 use crossterm::terminal::{
     disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen,
 };
+use crossterm::{cursor, execute};
 use music_core::{PlatformId, Quality};
 use music_player::play::AudioPlayer;
 use music_store::persist as session_store;
@@ -101,7 +101,8 @@ struct TerminalGuard;
 impl Drop for TerminalGuard {
     fn drop(&mut self) {
         let _ = disable_raw_mode();
-        let _ = execute!(io::stdout(), LeaveAlternateScreen);
+        // 连光标一起恢复：panic 路径不会走到 `run` 末尾的 `show_cursor`。
+        let _ = execute!(io::stdout(), LeaveAlternateScreen, cursor::Show);
     }
 }
 

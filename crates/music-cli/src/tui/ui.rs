@@ -40,11 +40,23 @@ const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "�
 
 pub(crate) fn draw(frame: &mut Frame, app: &App) {
     let area = frame.area();
+    // 矮终端里固定高度会互相挤压并裁掉内容：按剩余高度依次牺牲底部提示与进度条，
+    // 保证头部和主内容区始终可见。
+    let footer_height = if area.height >= 18 {
+        4
+    } else if area.height >= 14 {
+        3
+    } else if area.height >= 11 {
+        2
+    } else {
+        0
+    };
+    let progress_height = if area.height >= 11 { 3 } else { 0 };
     let chunks = Layout::vertical([
         Constraint::Length(3),
-        Constraint::Min(8),
-        Constraint::Length(3),
-        Constraint::Length(4),
+        Constraint::Min(0),
+        Constraint::Length(progress_height),
+        Constraint::Length(footer_height),
     ])
     .split(area);
 
@@ -55,8 +67,12 @@ pub(crate) fn draw(frame: &mut Frame, app: &App) {
     draw_left(frame, main[0], app);
     draw_right(frame, main[1], app);
 
-    draw_progress(frame, chunks[2], app);
-    draw_footer(frame, chunks[3], app);
+    if chunks[2].height > 0 {
+        draw_progress(frame, chunks[2], app);
+    }
+    if chunks[3].height > 0 {
+        draw_footer(frame, chunks[3], app);
+    }
 
     if app.local_browser == LocalBrowser::DirectoryPicker {
         draw_local_directory_picker(frame, area, app);
@@ -160,7 +176,10 @@ fn draw_playlist_left(frame: &mut Frame, area: Rect, app: &App) {
     }
 }
 fn draw_right(frame: &mut Frame, area: Rect, app: &App) {
-    let chunks = Layout::vertical([Constraint::Length(8), Constraint::Min(5)]).split(area);
+    // 正在播放面板按实际内容伸缩：固定 8 行遇到长歌名、换源提示和错误信息
+    // 叠加时会把后面的行裁掉。
+    let now_height = now_playing_height(area, app);
+    let chunks = Layout::vertical([Constraint::Length(now_height), Constraint::Min(3)]).split(area);
     draw_now_playing(frame, chunks[0], app);
     draw_lyrics(frame, chunks[1], app);
 }

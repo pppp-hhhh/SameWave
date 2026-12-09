@@ -124,7 +124,8 @@ pub(super) fn draw_local_header(frame: &mut Frame, area: Rect, app: &App) {
         hint_text_styled(
             &format!(
                 "搜索: {}  {{Enter}} 确认 · {{Esc}} 取消",
-                app.local_input.display()
+                app.local_input
+                    .display_windowed(usize::from(area.width.saturating_sub(30)))
             ),
             Style::default().fg(ACCENT),
         )

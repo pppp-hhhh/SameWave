@@ -33,7 +33,8 @@ pub(super) fn draw_playlist_search_box(frame: &mut Frame, area: Rect, app: &App)
     };
     let line = if editing {
         Line::from(Span::styled(
-            app.playlist_input.display(),
+            app.playlist_input
+                .display_windowed(usize::from(area.width.saturating_sub(2))),
             Style::default().fg(Color::White),
         ))
     } else if app.playlist_loading {
@@ -454,7 +455,11 @@ pub(super) fn draw_playlist_prompt(frame: &mut Frame, area: Rect, app: &App) {
     };
     frame.render_widget(Clear, modal);
 
-    let deleting = matches!(kind, crate::tui::app::PlaylistPromptKind::Delete { .. });
+    let deleting = matches!(
+        kind,
+        crate::tui::app::PlaylistPromptKind::Delete { .. }
+            | crate::tui::app::PlaylistPromptKind::RemoveTrack { .. }
+    );
     let border = if deleting { BAD } else { ACCENT };
     let block = Block::default()
         .borders(Borders::ALL)
@@ -472,7 +477,8 @@ pub(super) fn draw_playlist_prompt(frame: &mut Frame, area: Rect, app: &App) {
         Line::from(vec![
             Span::styled("> ", Style::default().fg(border)),
             Span::styled(
-                app.playlist_prompt_input.display(),
+                app.playlist_prompt_input
+                    .display_windowed(usize::from(modal.width.saturating_sub(4))),
                 Style::default().fg(Color::White),
             ),
         ]),
